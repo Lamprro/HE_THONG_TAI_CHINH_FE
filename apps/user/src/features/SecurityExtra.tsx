@@ -31,12 +31,22 @@ export function ForeignPanel({ symbol, exchange }: { symbol: string; exchange: s
 
 export function AiPanel({ symbol, exchange }: { symbol: string; exchange: string }) {
   const forecasts = useQuery({ queryKey: ['forecasts', symbol, exchange], staleTime: 900_000, queryFn: ({ signal }) => apiData<Row[]>('forecasts', [symbol], { exchange, limit: 5 }, signal) });
-  return <>
-    <section className="panel"><div className="panel-heading"><div><h2><Bot size={16} /> Kịch bản tài chính AI (LLM)</h2><span className="muted">Chỉ hiển thị kết quả đã qua kiểm định và còn hiệu lực với dữ liệu nguồn hiện tại</span></div></div>
-      <QueryState loading={forecasts.isPending} error={forecasts.error} retry={forecasts.refetch}>{forecasts.data?.data.length ? <div className="scenario-grid">{forecasts.data.data.map((row, i) => <FinancialScenarioCard key={[row.asOfDate, row.forecastPeriodEnd, row.targetScope, i].join(':')} row={row} />)}</div> : <div className="state"><strong>Chưa có kịch bản đủ điều kiện công bố</strong><span>Có thể chưa chạy, đã hết hiệu lực do dữ liệu nguồn đổi, hoặc chưa qua vòng kiểm định. Trang không tự gọi mô hình.</span></div>}</QueryState>
-      <Note>Các kịch bản mang tính tham khảo. Giá trong kịch bản chưa được hiệu chỉnh thành giá mục tiêu.</Note>
-    </section>
-  </>;
+  const rows = [...(forecasts.data?.data ?? [])].sort((a, b) =>
+    text(b.asOfDate, '').localeCompare(text(a.asOfDate, '')),
+  );
+  return <section className="panel" aria-labelledby="financial-scenarios-title">
+    <div className="panel-heading">
+      <h2 id="financial-scenarios-title"><Bot size={16} aria-hidden="true" /> Kịch bản tài chính AI (LLM)</h2>
+    </div>
+    <QueryState loading={forecasts.isPending} error={forecasts.error} retry={forecasts.refetch}>
+      {rows.length ? <ul className="scenario-list" role="list">
+        {rows.map(row => <li key={[row.asOfDate, row.forecastPeriodEnd, row.targetScope].join(':')}>
+          <FinancialScenarioCard row={row} />
+        </li>)}
+      </ul> : <div className="state"><strong>Chưa có kịch bản đủ điều kiện công bố</strong></div>}
+    </QueryState>
+    <Note>Các kịch bản mang tính tham khảo. Giá trong kịch bản chưa được hiệu chỉnh thành giá mục tiêu.</Note>
+  </section>;
 }
 
 type Reference = { id: string; observedAt: string; sourceEffectiveAt: string | null; industryName: string | null; outstandingShares: string | null; currentVenueListingDate: string | null; delistedDate: string | null; listingStatus: string | null; sourceCode: string };

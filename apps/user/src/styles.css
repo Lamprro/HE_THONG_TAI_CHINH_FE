@@ -242,7 +242,6 @@ dt { color: #8fa4bc; } dd { margin: 0; }
 .net-bars span { flex: 1; min-width: 2px; border-radius: 1px; }
 .net-bars span.up { background: var(--up); align-self: flex-end; margin-bottom: 90px; }
 .net-bars span.down { background: var(--down); align-self: flex-start; margin-top: 90px; }
-.scenario-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 .scenario { border-right: 1px solid #1f2b3a; border-bottom: 1px solid #1f2b3a; }
 .scenario pre { margin: 0; padding: 0 20px 16px; white-space: pre-wrap; font-size: 11px; color: #a9bbcf; }
 .ai-guard { display: flex; gap: 10px; padding: 14px 20px; background: #1b2230; color: #c2cfdd; font-size: 11px; line-height: 1.7; border-top: 1px solid #253243; }
@@ -773,61 +772,37 @@ td.flash { animation: flash 1.2s ease-out; }
   flex: 1;
 }
 
-/* Financial Scenario Cards & Modal */
-.scenario-card-styled {
-  background: #141f2d;
-  border: 1px solid #223246;
-  border-radius: 10px;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.scenario-card-header {
-  display: flex;
+/* Financial scenario list */
+.scenario-list { list-style: none; margin: 0; padding: 0; }
+.scenario-list > li { border-top: 1px solid #223246; }
+.scenario-list > li:nth-child(even) { background: #111b28; }
+.scenario-row {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) minmax(0, 2.4fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 12px 20px;
+  padding: 14px 18px;
 }
-.badge-horizon {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: #1d334e;
-  color: #79b8ff;
-}
-.as-of-text {
-  font-size: 10px;
-  color: #7c90a6;
-}
+.scenario-row-period, .scenario-row-summary { display: grid; gap: 6px; min-width: 0; }
+.scenario-row-period h3 { margin: 0; color: #a7d0ff; font-size: 13px; }
+.as-of-text { font-size: 12px; color: #9eb1c7; }
 .scenario-overview-text {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: #c9d8e8;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
-.metrics-summary-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.scenario-row .open-analysis-btn { width: auto; white-space: nowrap; }
+@media (max-width: 720px) {
+  .scenario-row { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 12px; }
+  .scenario-row-summary { grid-row: 2; grid-column: 1 / -1; }
+  .scenario-row .open-analysis-btn { grid-row: 1; grid-column: 2; }
 }
-.metric-pill-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11px;
-}
-.metric-name { color: #8fa4bc; }
-.scenario-mini-stats {
-  display: flex;
-  gap: 4px;
-  font-weight: 600;
-}
-.bear-pill { color: #ff7b72; background: #341818; padding: 1px 5px; border-radius: 3px; }
-.base-pill { color: #58a6ff; background: #162a42; padding: 1px 5px; border-radius: 3px; }
-.bull-pill { color: #4eedb0; background: #0f3529; padding: 1px 5px; border-radius: 3px; }
 
 /* Three scenarios grid in Modal */
 .three-scenarios-grid {

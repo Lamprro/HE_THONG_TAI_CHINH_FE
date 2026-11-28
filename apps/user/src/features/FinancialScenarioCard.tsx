@@ -162,45 +162,25 @@ export function FinancialScenarioCard({ row }: { row: Record<string, unknown> })
 
   return (
     <>
-      <article className="scenario-card-styled">
-        <div className="scenario-card-header">
+      <article className="scenario-row">
+        <div className="scenario-row-period">
+          <h3>Kỳ {date(pStart)} – {date(pEnd)}</h3>
+          {asOf && <span className="as-of-text">Dữ liệu đến <time dateTime={asOf}>{date(asOf)}</time></span>}
+        </div>
+        <div className="scenario-row-summary">
+          {data.overview && <p className="scenario-overview-text">{data.overview}</p>}
           <div className="header-meta">
-            <span className="badge-horizon">Kỳ {pStart || '—'} → {pEnd || '—'}</span>
             <span className={`quality-badge ${quality === 'VALID' ? 'valid' : 'warning'}`}>
               {quality === 'VALID' ? 'Đạt kiểm tra dữ liệu' : quality === 'WARNING' ? 'Có cảnh báo' : quality}
             </span>
+            {scenarioCount > 0 && <small className="muted">{scenarioCount} chỉ tiêu</small>}
           </div>
-          {asOf && <small className="as-of-text">Dữ liệu đến {date(asOf)}</small>}
         </div>
-
-        {data.overview && <p className="scenario-overview-text">{data.overview}</p>}
-
-        {data.scenarios && data.scenarios.length > 0 && (
-          <div className="metrics-summary-list">
-            {data.scenarios.map((sc, i) => (
-              <div key={i} className="metric-pill-row">
-                <span className="metric-name">{metricNames[sc.metric_code] || sc.metric_code}:</span>
-                <span className="scenario-mini-stats">
-                  <span className="bear-pill" title="Thận trọng">{growthLabel(sc.bear.growth_percent)}</span>
-                  <span className="base-pill" title="Cơ sở">{growthLabel(sc.base.growth_percent)}</span>
-                  <span className="bull-pill" title="Khả quan">{growthLabel(sc.bull.growth_percent)}</span>
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="scenario-card-action">
-          <button
-            type="button"
-            className="open-analysis-btn"
-            onClick={() => setShowModal(true)}
-            title="Mở toàn văn kịch bản tài chính 3 kịch bản Bear/Base/Bull"
-          >
-            <BookOpen size={14} />
-            <span>{scenarioCount ? 'Xem 3 kịch bản (' + scenarioCount + ' chỉ tiêu)' : 'Xem chi tiết dự báo'}</span>
-          </button>
-        </div>
+        <button type="button" className="open-analysis-btn" onClick={() => setShowModal(true)}
+          aria-label={`Xem chi tiết kỳ ${date(pStart)} – ${date(pEnd)}${asOf ? `, dữ liệu đến ${date(asOf)}` : ''}`}>
+          <BookOpen size={14} aria-hidden="true" />
+          Xem chi tiết
+        </button>
       </article>
 
       {showModal && (
