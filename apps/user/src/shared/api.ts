@@ -13,7 +13,10 @@ export type Market = { latestStoredTradingDate: string | null; securities: Marke
 export type Article = { id: string; title: string; sapo: string | null; url: string | null; publishedAt: string | null; sourceName: string; hasContent: boolean; contentText?: string | null };
 export type Statement = { id: string; statementType: string; fiscalYear: number; periodType: string; reportScope: string; periodBasis: string; currency: string; unitScale: string | null; sourceCode: string; publishedAt: string | null; items?: { code: string; name: string; value: string | null; unit: string | null }[] };
 
-export const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const defaultLocalApiBase = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname)
+  ? `http://${window.location.hostname}:8080`
+  : 'http://localhost:8080';
+export const apiBase = import.meta.env.VITE_API_BASE_URL || defaultLocalApiBase;
 // Reuse the backend's public SDK, including URL validation, cancellation and decimal handling.
 const client = createUserApi({ baseUrl: apiBase }) as Record<string, (...args: unknown[]) => Promise<unknown>>;
 
