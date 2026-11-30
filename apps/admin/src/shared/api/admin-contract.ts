@@ -11,9 +11,11 @@ export type AdminSession = {
   authorities: string[];
 };
 
+export type AdminScheduler = { enabled: boolean; intervalMs?: number };
+
 export type AdminRuntime = {
   database: 'UP' | 'DOWN';
   timezone: string;
-  schedulers: Record<string, { enabled: boolean }>;
+  schedulers: Record<string, AdminScheduler>;
   adminWorkers: { commandsEnabled: boolean };
 };

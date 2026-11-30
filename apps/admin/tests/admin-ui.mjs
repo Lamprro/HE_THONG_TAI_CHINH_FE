@@ -21,6 +21,7 @@ const username = 'fixture-admin', password = 'fixture-password';
 const job = { id: '00000000-0000-0000-0000-000000000001', code: 'MARKET_PRICE_BUILD', name: 'Build canonical prices', datasetType: 'MARKET_PRICE', dataSourceCode: 'VN', dataSourceId: 1, active: false, maxRetries: 10, timeoutSeconds: 120, parameters: {}, createdAt: '2026-10-19T00:00:00Z' };
 const commandId = '00000000-0000-0000-0000-000000000002';
 let command, polls = 0, pythonDetailsRequests = 0, logoutAttempts = 0;
+let ingestionEnabled = true;
 page.on('pageerror', e => errors.push(e.message));
 await page.route('**/api/**', async route => {
   const request = route.request(), url = new URL(request.url()), path = url.pathname;
@@ -44,11 +45,15 @@ await page.route('**/api/**', async route => {
     const body = request.postDataJSON(); writes.push({ path, method: request.method(), body });
     if (path === '/api/admin/console/commands') { command = { id: commandId, status: 'QUEUED', ...body }; return reply(command, 202); }
     if (path === '/api/admin/catalog/master-data/seed') return reply({ count: 3 });
+    if (path === '/api/admin/console/runtime/schedulers/ingestion' && request.method() === 'PATCH') {
+      ingestionEnabled = body.enabled;
+      return reply({ enabled: ingestionEnabled, intervalMs: 60000 });
+    }
     return reply({ message: 'Unexpected mutation in test' }, 400);
   }
   if (path === '/api/admin/console/runtime') return reply({
     database: 'UP', timezone: 'Asia/Ho_Chi_Minh',
-    schedulers: { ingestion: { enabled: true }, llm: { enabled: false }, 'news-recovery': { enabled: false } },
+    schedulers: { ingestion: { enabled: ingestionEnabled, intervalMs: 60000 }, llm: { enabled: false, intervalMs: 300000 }, 'news-recovery': { enabled: false, intervalMs: 300000 } },
     adminWorkers: { commandsEnabled: false },
   });
   if (path === '/api/external-financial-data/health') return reply({ status: 'ok' });
@@ -99,7 +104,14 @@ try {
   const runtime = page.getByRole('heading', { name: 'Kết nối dịch vụ', exact: true }).locator('xpath=ancestor::section');
   await runtime.getByText('Đã kết nối', { exact: true }).nth(2).waitFor();
   await page.getByText('Lịch nền · 1/3 bật', { exact: true }).waitFor();
-  await page.getByText('Lấy dữ liệu theo lịch', { exact: true }).waitFor();
+  await page.getByText('Chu kỳ 1 phút', { exact: true }).waitFor();
+  await button('Tắt lấy dữ liệu theo lịch').click();
+  await page.getByText('Lịch nền · 0/3 bật', { exact: true }).waitFor();
+  await button('Bật lấy dữ liệu theo lịch').click();
+  await page.getByText('Lịch nền · 1/3 bật', { exact: true }).waitFor();
+  assert.deepEqual(writes.slice(1), [false, true].map(enabled => ({
+    path: '/api/admin/console/runtime/schedulers/ingestion', method: 'PATCH', body: { enabled },
+  })));
   assert.equal(await page.getByText('news-recovery', { exact: true }).count(), 0);
   assert.equal(pythonDetailsRequests, 0);
   if (process.env.ADMIN_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.ADMIN_SCREENSHOT_DIR, 'admin-runtime.png') });
@@ -110,10 +122,10 @@ try {
   await button('Danh mục & tài liệu API').click();
   await page.getByRole('link', { name: 'Mở Swagger UI' }).waitFor();
   await button('Nạp danh mục công ty và mã').click();
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 3);
   await button('Xác nhận nạp').click();
   await page.getByText('Hoàn tất · 3 bản ghi.', { exact: true }).waitFor();
-  assert.equal(writes.length, 2); assert.equal(writes[1].path, '/api/admin/catalog/master-data/seed');
+  assert.equal(writes.length, 4); assert.equal(writes[3].path, '/api/admin/catalog/master-data/seed');
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   await page.setViewportSize({ width: 390, height: 844 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await button('Đăng xuất').click();

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { API_BASE, getJson } from '../../shared/api/client';
-import type { AdminRuntime } from '../../shared/api/admin-contract';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { API_BASE, getJson, requestJson } from '../../shared/api/client';
+import type { AdminRuntime, AdminScheduler } from '../../shared/api/admin-contract';
 import { Badge, Panel, QueryState } from '../../shared/components/Ui';
 import { ApiResult } from './Records';
 
@@ -14,6 +14,16 @@ const schedulerLabels: Record<string, string> = {
   'news-recovery': 'Khôi phục nội dung tin',
 };
 
+const runtimeKey = ['admin-runtime'];
+
+function schedulerInterval(ms: number) {
+  if (ms % 86400000 === 0) return `${ms / 86400000} ngày`;
+  if (ms % 3600000 === 0) return `${ms / 3600000} giờ`;
+  if (ms % 60000 === 0) return `${ms / 60000} phút`;
+  if (ms % 1000 === 0) return `${ms / 1000} giây`;
+  return `${ms} ms`;
+}
+
 function RuntimeIntegration({ title, endpoint }: { title: string; endpoint: string }) {
   const query = useQuery({
     queryKey: ['runtime-card', endpoint],
@@ -25,9 +35,21 @@ function RuntimeIntegration({ title, endpoint }: { title: string; endpoint: stri
 
 export function RuntimePage({ javaLoading, javaUp }: { javaLoading: boolean; javaUp: boolean }) {
   const [details, setDetails] = useState(false);
+  const cache = useQueryClient();
   const runtime = useQuery({
-    queryKey: ['admin-runtime'], queryFn: () => getJson<AdminRuntime>(API_BASE, '/api/admin/console/runtime'),
+    queryKey: runtimeKey, queryFn: () => getJson<AdminRuntime>(API_BASE, '/api/admin/console/runtime'),
     refetchInterval: 30000,
+  });
+  const updateSchedule = useMutation({
+    mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
+      requestJson<AdminScheduler>(API_BASE, `/api/admin/console/runtime/schedulers/${encodeURIComponent(name)}`, 'PATCH', { enabled }),
+    onMutate: () => cache.cancelQueries({ queryKey: runtimeKey }),
+    onSuccess: (scheduler, { name }) => {
+      cache.setQueryData<AdminRuntime>(runtimeKey, current =>
+        current && { ...current, schedulers: { ...current.schedulers, [name]: scheduler } },
+      );
+    },
+    onSettled: () => cache.invalidateQueries({ queryKey: runtimeKey }),
   });
   const python = useQuery({
     queryKey: ['runtime-card', 'health'],
@@ -67,10 +89,22 @@ export function RuntimePage({ javaLoading, javaUp }: { javaLoading: boolean; jav
         </div>
         {schedulers.length > 0 ? <>
           <h3>Lịch nền · {enabled}/{schedulers.length} bật</h3>
-          <dl className="runtime-grid runtime-schedulers">{schedulers.map(([name, scheduler]) => <div key={name}>
-            <dt>{schedulerLabels[name] ?? name}</dt>
-            <dd><Badge tone={scheduler.enabled ? 'green' : 'neutral'}>{scheduler.enabled ? 'Bật' : 'Tắt'}</Badge></dd>
-          </div>)}</dl>
+          <dl className="runtime-grid runtime-schedulers">{schedulers.map(([name, scheduler]) => {
+            const label = schedulerLabels[name] ?? name;
+            return <div key={name}>
+              <dt>{label}{scheduler.intervalMs !== undefined && <small>Chu kỳ {schedulerInterval(scheduler.intervalMs)}</small>}</dt>
+              <dd>
+                <Badge tone={scheduler.enabled ? 'green' : 'neutral'}>{scheduler.enabled ? 'Đang bật' : 'Đang tắt'}</Badge>
+                {scheduler.intervalMs !== undefined && <button
+                  type="button" className="light-button"
+                  aria-label={`${scheduler.enabled ? 'Tắt' : 'Bật'} ${label.toLowerCase()}`}
+                  disabled={updateSchedule.isPending}
+                  onClick={() => updateSchedule.mutate({ name, enabled: !scheduler.enabled })}
+                >{updateSchedule.isPending && updateSchedule.variables?.name === name ? 'Đang lưu…' : scheduler.enabled ? 'Tắt' : 'Bật'}</button>}
+              </dd>
+            </div>;
+          })}</dl>
+          {updateSchedule.error && <p className="runtime-error" role="alert">{updateSchedule.error.message}</p>}
         </> : <p className="subtle">Chưa có cấu hình lịch nền.</p>}
       </>}</QueryState>
     </Panel>

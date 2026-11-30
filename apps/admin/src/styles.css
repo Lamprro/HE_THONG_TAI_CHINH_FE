@@ -189,6 +189,9 @@ label:has(> input[type=checkbox], > input[type=radio]) {
 .runtime-grid dd { display: flex; margin: 0; }
 .runtime-schedule-header { margin-bottom: 14px; }
 .runtime-schedulers { margin-top: 8px; }
+.runtime-schedulers dt small { display: block; margin-top: 4px; color: var(--muted); }
+.runtime-schedulers dd { align-items: center; gap: 8px; }
+.runtime-schedulers button { min-height: 34px; }
 .runtime-error { margin: 8px 0 0; font-size: 13px; overflow-wrap: anywhere; }
 .runtime-details { margin-top: 14px; }
 .runtime-details summary, .run-diagnostics summary { cursor: pointer; color: var(--text); font-size: 13px; font-weight: 700; }
