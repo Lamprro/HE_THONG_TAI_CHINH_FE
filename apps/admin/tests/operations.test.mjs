@@ -15,7 +15,7 @@ const authorize = (inactive = false) => {
 };
 
 test('write actions are available before an auth integration is configured', () => {
-  for (const action of ['create-job', 'run-job', 'activation', 'manual-ingestion', 'upsert-source', 'validate-raw', 'validate-pending']) assert.equal(mutationBlock(action, true), null);
+  for (const action of ['create-job', 'run-job', 'activation', 'manual-ingestion', 'upsert-source', 'validate-raw', 'validate-pending', 'update-rule']) assert.equal(mutationBlock(action, true), null);
 });
 test('a future auth integration can deny actions and session expiry keeps it denied', () => {
   authorize(); assert.equal(mutationBlock('run-job'), null);
@@ -58,10 +58,12 @@ test('all mutation endpoint methods and bodies serialize against intercepted fet
   await adminApi.runJob('a/b'); await adminApi.activation({ jobId: 'j', active: false });
   await adminApi.manual({ operation: 'HEALTH' }); await adminApi.upsertSource({ code: 'A' });
   await adminApi.validateRaw('raw'); await adminApi.validatePending(100);
+  await adminApi.updateRule(1, { name: 'Updated', severity: 'CRITICAL', description: 'Updated desc', active: false, ruleConfig: { min: 0 } });
   assert.deepEqual(calls.map(x => [x.method, new URL(x.url).pathname + new URL(x.url).search]), [
-    ['POST', '/api/ingestion-jobs'], ['POST', '/api/ingestion-jobs/a%2Fb/run'], ['PATCH', '/api/ingestion-jobs/j/activation'], ['POST', '/api/ingestions/manual'], ['POST', '/api/data-sources'], ['POST', '/api/admin/validation/raw-payloads/raw'], ['POST', '/api/admin/validation/pending?limit=100'],
+    ['POST', '/api/ingestion-jobs'], ['POST', '/api/ingestion-jobs/a%2Fb/run'], ['PATCH', '/api/ingestion-jobs/j/activation'], ['POST', '/api/ingestions/manual'], ['POST', '/api/data-sources'], ['POST', '/api/admin/validation/raw-payloads/raw'], ['POST', '/api/admin/validation/pending?limit=100'], ['PATCH', '/api/admin/validation/rules/1'],
   ]);
   assert.equal(calls[1].body, undefined); assert.deepEqual(JSON.parse(calls[2].body), { active: false });
+  assert.deepEqual(JSON.parse(calls[7].body), { name: 'Updated', severity: 'CRITICAL', description: 'Updated desc', active: false, ruleConfig: { min: 0 } });
   assert.throws(() => adminApi.validatePending(101), /1 đến 100/);
 });
 test('HTTP failure preserves run diagnostics, handles 401/403 and never retries', async () => {

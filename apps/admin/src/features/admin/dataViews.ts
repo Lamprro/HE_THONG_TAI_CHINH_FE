@@ -3,7 +3,7 @@ import { API_BASE, getJson } from '../../shared/api/client';
 import type { IngestionJob } from '../dashboard/types/dto';
 import type { Row } from './Records';
 
-export type DataSelection = { table: string; exact?: Record<string, string> };
+export type DataSelection = { table: string; exact?: Record<string, string>; search?: string };
 
 export const dataLabels: Record<string, string> = {
   market_prices: 'Giá cổ phiếu',
@@ -61,9 +61,19 @@ export const statusLabels: Record<string, string> = {
   PENDING: 'Chờ chạy', RUNNING: 'Đang chạy', SUCCESS: 'Thành công', PARTIAL_SUCCESS: 'Thành công một phần',
   FAILED: 'Thất bại', CANCELLED: 'Đã hủy', QUEUED: 'Trong hàng đợi', SUCCEEDED: 'Hoàn tất', UNKNOWN: 'Chưa rõ kết quả',
   PASS: 'Đạt', FAIL: 'Không đạt', SKIP: 'Bỏ qua', ACKNOWLEDGED: 'Đã ghi nhận', DRAFT: 'Bản nháp', VALIDATING: 'Đang kiểm tra',
-  PENDING_REVIEW: 'Chờ duyệt', ACTIVE: 'Chờ ghi', ACTIVATED: 'Đã ghi', SUPERSEDED: 'Đã thay thế',
-  REJECTED: 'Từ chối', ARCHIVED: 'Lưu trữ',
+  PENDING_REVIEW: 'Chờ duyệt', ACTIVE: 'Chờ ghi', ACTIVATED: 'Đã kích hoạt', SUPERSEDED: 'Đã thay thế',
+  REJECTED: 'Từ chối', ARCHIVED: 'Lưu trữ', ENABLED: 'Đang bật', DISABLED: 'Đang tắt',
+  NOT_REQUIRED: 'Không cần xử lý', OPEN: 'Chờ xử lý', RESOLVED: 'Đã xử lý',
+  PENDING_VALIDATION: 'Chờ kiểm tra', VALID: 'Đạt', INVALID: 'Không đạt',
 };
+export function statusTone(status?: string | null) {
+  if (['SUCCESS', 'SUCCEEDED', 'PASS', 'VALID', 'ACTIVATED', 'ENABLED', 'RESOLVED'].includes(status ?? '')) return 'green';
+  if (['FAIL', 'FAILED', 'INVALID', 'REJECTED', 'ERROR'].includes(status ?? '')) return 'red';
+  if (['PARTIAL_SUCCESS', 'PENDING_REVIEW', 'OPEN', 'WARNING'].includes(status ?? '')) return 'amber';
+  if (['RUNNING', 'VALIDATING', 'ACTIVE'].includes(status ?? '')) return 'blue';
+  return 'neutral';
+}
+
 export const runStatuses = ['PENDING', 'RUNNING', 'SUCCESS', 'PARTIAL_SUCCESS', 'FAILED', 'CANCELLED'];
 export const tableStatuses: Record<string, string[]> = {
   ingestion_runs: runStatuses,

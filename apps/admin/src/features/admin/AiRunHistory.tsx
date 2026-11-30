@@ -1,3 +1,4 @@
+import { statusTone } from './dataViews';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { API_BASE, getJson } from '../../shared/api/client';
@@ -94,7 +95,7 @@ export function AiRunHistory({ selection, onSelect, onResumeForecast, onRecovery
           <thead><tr><th>Tác vụ</th><th>Mã hoặc bài viết</th><th>Trạng thái</th><th>Mô hình</th><th>Lần gọi</th><th>Tạo lúc</th><th>Thao tác</th></tr></thead>
           <tbody>{runs.data?.content.map(run => <tr key={run.id}>
             <td>{tasks[run.taskCode] ?? run.taskCode}</td><td><ListTitle title={run.symbol ?? run.articleTitle ?? run.newsArticleId ?? run.id} onOpen={() => openListRun(run)}/></td>
-            <td><Badge tone={runTone(run.status)}>{statuses[run.status] ?? run.status}</Badge>
+            <td><Badge tone={statusTone(run.status)}>{statuses[run.status] ?? run.status}</Badge>
               {run.errorMessage && <div className="subtle clamp" title={run.errorMessage}>{run.errorMessage}</div>}</td>
             <td>{run.modelName ?? '—'}</td><td>{run.attemptCount}</td><td>{dateTime(run.createdAt)}</td>
             <td><button className="text-button" onClick={() => openListRun(run)}>Chi tiết</button></td>
@@ -102,7 +103,7 @@ export function AiRunHistory({ selection, onSelect, onResumeForecast, onRecovery
         </table></div> : <div className="table-scroll"><table>
           <thead><tr><th>Lệnh</th><th>Trạng thái</th><th>Kết quả</th><th>Tạo lúc</th><th>Thao tác</th></tr></thead>
           <tbody>{commands.data?.content.map(row => <tr key={row.id}>
-            <td><ListTitle title={actions[row.action] ?? row.action} onOpen={() => setCommandId(row.id)}/></td><td><Badge tone={runTone(row.status)}>{commandStatuses[row.status] ?? row.status}</Badge></td>
+            <td><ListTitle title={actions[row.action] ?? row.action} onOpen={() => setCommandId(row.id)}/></td><td><Badge tone={statusTone(row.status)}>{commandStatuses[row.status] ?? row.status}</Badge></td>
             <td>{row.errorMessage ?? (row.outcome ? outcomes[row.outcome] ?? row.outcome : '—')}</td><td>{dateTime(row.createdAt)}</td>
             <td><button className="text-button" onClick={() => setCommandId(row.id)}>Chi tiết</button></td>
           </tr>)}</tbody>
@@ -119,11 +120,6 @@ export function AiRunHistory({ selection, onSelect, onResumeForecast, onRecovery
     {selection && <AiRunDetail key={selection.id} link={selection} summary={selected} onClose={() => onSelect(null)}
       onRecovery={onRecovery} onOpen={onSelect}/>}
   </>;
-}
-
-function runTone(status: string) {
-  if (status === 'SUCCESS' || status === 'SUCCEEDED') return 'green';
-  return ['FAILED', 'REJECTED', 'UNKNOWN'].includes(status) ? 'red' : 'neutral';
 }
 
 function AiRunDetail({ link, summary, onClose, onRecovery, onOpen }: {
@@ -167,7 +163,7 @@ function AiRunDetail({ link, summary, onClose, onRecovery, onOpen }: {
   };
   return <Drawer title="Chi tiết lượt LLM" subtitle={link.id} onClose={onClose}>
     <QueryState query={detail}>
-      <div className="toolbar"><Badge tone={runTone(status)}>{statuses[status] ?? status}</Badge><strong>{tasks[task] ?? task}</strong>
+      <div className="toolbar"><Badge tone={statusTone(status)}>{statuses[status] ?? status}</Badge><strong>{tasks[task] ?? task}</strong>
         <button className="light-button" onClick={() => void detail.refetch()}>Tải lại</button>
       </div>
       <dl className="record-detail">

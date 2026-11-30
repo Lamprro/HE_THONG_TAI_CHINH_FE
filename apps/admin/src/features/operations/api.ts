@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { API_BASE, requestJson } from '../../shared/api/client';
 import { mutationBlock, type AdminAction } from '../../shared/api/access';
 import type { DataSource, IngestionJob } from '../dashboard/types/dto';
-import type { CreateIngestionJobRequest, DataSourceRequest, ManualIngestionRequest, IngestionExecutionResponse, ValidationExecutionResponse } from './contracts';
+import type { CreateIngestionJobRequest, DataSourceRequest, ManualIngestionRequest, IngestionExecutionResponse, UpdateValidationRuleRequest, ValidationExecutionResponse, ValidationRule } from './contracts';
 
 export async function write<T>(action: AdminAction, path: string, method: 'POST' | 'PATCH' | 'PUT', body?: unknown, deactivating = false): Promise<T> {
   const blocked = mutationBlock(action, deactivating);
@@ -22,11 +22,12 @@ export const adminApi = {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Giới hạn phải là số nguyên từ 1 đến 100.');
     return write<ValidationExecutionResponse[]>('validate-pending', `/api/admin/validation/pending?limit=${limit}`, 'POST');
   },
+  updateRule: (ruleId: number, body: UpdateValidationRuleRequest) => write<ValidationRule>('update-rule', `/api/admin/validation/rules/${ruleId}`, 'PATCH', body),
 };
 export function useAdminMutation<T, R>(mutationFn: (input: T) => Promise<R>) {
   const client = useQueryClient();
   return useMutation({ mutationFn, retry: false, onSettled: async () => {
     // Even failed/timeout executions may have written a run or consumed the retry budget.
-    await Promise.all(['jobs', 'sources', 'runs', 'run', 'payloads', 'payload', 'results', 'open-issues', 'versions', 'companies', 'securities', 'aliases'].map(key => client.invalidateQueries({ queryKey: [key] })));
+    await Promise.all(['jobs', 'sources', 'runs', 'run', 'run-inspection', 'payloads', 'payload', 'results', 'open-issues', 'versions', 'rules', 'admin-rows', 'companies', 'securities', 'aliases'].map(key => client.invalidateQueries({ queryKey: [key] })));
   } });
 }

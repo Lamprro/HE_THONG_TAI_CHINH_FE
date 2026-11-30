@@ -11,6 +11,8 @@ const fallbackExact = ['id', 'raw_payload_id', 'data_version_id', 'security_id',
 const exactLabels: Record<string, string> = {
   data_version_id: 'ID phiên bản', raw_payload_id: 'ID dữ liệu nguồn', ingestion_job_id: 'ID job',
   security_id: 'ID chứng khoán', data_source_id: 'ID nguồn', financial_statement_id: 'ID báo cáo',
+  interval_code: 'Khung thời gian', ingestion_run_id: 'ID lượt chạy', data_domain: 'Nhóm dữ liệu',
+  severity: 'Mức độ', handling_status: 'Trạng thái xử lý', result_status: 'Kết quả', rule_code: 'Mã luật',
 };
 const exactQuery = (exact: Record<string, string>) => new URLSearchParams(
   Object.entries(exact).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value),
@@ -22,11 +24,15 @@ export function DataBrowser({ initial, onRun, onRaw, onBack }: {
   const [table, setTable] = useState(initial?.table ?? 'market_prices');
   const { page, size, setPage, changeSize } = usePagination();
   const [report, setReport] = useState<{ id: string; symbol: string }>();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initial?.search ?? '');
   const [run, setRun] = useState('');
   const [status, setStatus] = useState('');
   const [exact, setExact] = useState(initial?.exact ?? {});
-  const [filter, setFilter] = useState(() => exactQuery(initial?.exact ?? {}));
+  const [filter, setFilter] = useState(() => {
+    const params = new URLSearchParams(exactQuery(initial?.exact ?? {}));
+    if (initial?.search?.trim()) params.set('search', initial.search.trim());
+    return params.toString();
+  });
   const catalog = useQuery({
     queryKey: ['admin-datasets'], staleTime: 300000,
     queryFn: () => getJson<Dataset[]>(API_BASE, '/api/admin/console/datasets'),
@@ -92,6 +98,9 @@ export function DataBrowser({ initial, onRun, onRaw, onBack }: {
       <div className="ledger-context"><code>{table}</code>
         {new URLSearchParams(filter).get('data_version_id') && <span className="break">Phiên bản {new URLSearchParams(filter).get('data_version_id')}</span>}
         {new URLSearchParams(filter).get('raw_payload_id') && <span className="break">Raw {new URLSearchParams(filter).get('raw_payload_id')}</span>}
+        {new URLSearchParams(filter).get('security_id') && <span className="break">Chứng khoán {new URLSearchParams(filter).get('security_id')}</span>}
+        {new URLSearchParams(filter).get('interval_code') && <span>Khung {new URLSearchParams(filter).get('interval_code')}</span>}
+        {new URLSearchParams(filter).get('search') && <span>Tìm: {new URLSearchParams(filter).get('search')}</span>}
       </div>
       <Records serverPaged key={`${table}-${page}-${filter}`} rows={data.data?.rows ?? []} onRun={onRun} onRaw={onRaw}
         actions={row => table === 'financial_statements' && row.is_canonical === true && row.is_current === true

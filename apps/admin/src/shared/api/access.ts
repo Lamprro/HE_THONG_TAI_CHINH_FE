@@ -1,4 +1,4 @@
-export type AdminAction = 'create-job' | 'edit-job' | 'run-job' | 'activation' | 'manual-ingestion' | 'upsert-source' | 'validate-raw' | 'validate-pending' | 'create-company' | 'update-company' | 'add-alias' | 'create-security' | 'update-security' | 'security-activation';
+export type AdminAction = 'create-job' | 'edit-job' | 'run-job' | 'activation' | 'manual-ingestion' | 'upsert-source' | 'validate-raw' | 'validate-pending' | 'update-rule' | 'create-company' | 'update-company' | 'add-alias' | 'create-security' | 'update-security' | 'security-activation';
 export interface AuthIntegration {
   authorize: (action: AdminAction) => boolean;
   headers: () => Record<string, string>;

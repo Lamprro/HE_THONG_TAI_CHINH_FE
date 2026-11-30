@@ -30,8 +30,8 @@ import { CommandTracker } from '../features/admin/CommandTracker';
 import type { DataSelection } from '../features/admin/dataViews';
 import { SystemSummary } from '../features/admin/SystemSummary';
 
-type HistoryKind = 'commands' | 'runs' | 'quality';
-const historyTabs: [HistoryKind, string][] = [['runs', 'Lịch sử job'], ['quality', 'Kiểm tra & ghi dữ liệu'], ['commands', 'Tác vụ nền']];
+type HistoryKind = 'runs' | 'commands';
+const historyTabs: [HistoryKind, string][] = [['runs', 'Lịch sử job'], ['commands', 'Tác vụ nền']];
 
 function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (value: T) => void; items: [T, string][] }) {
   return <div className="toolbar section-tabs">{items.map(([id, title]) => <button key={id} aria-pressed={value === id} className={value === id ? 'primary-button' : 'light-button'} onClick={() => onChange(id)}>{title}</button>)}</div>;
@@ -69,12 +69,11 @@ function Dashboard({ session, onLogout, logoutPending, logoutError }: {
     : section === 'history' && historyKind === 'runs' ? 'runs' : 'other';
   const scopeQueries = useScopeQueries(section === 'scope');
   const q = useDashboardQueries(view);
-  const { javaHealth: health, jobs, sources, runs, openIssues: issues, results, versions } = q;
+  const { javaHealth: health, jobs, sources, runs, openIssues: issues } = q;
   const activeQueries = section === 'scope' ? [health, scopeQueries.companies, scopeQueries.securities]
     : view === 'overview' ? [health, jobs, sources, runs, issues]
     : view === 'jobs' ? [health, jobs, sources, runs]
     : view === 'runs' ? [health, runs, jobs, sources]
-    : view === 'quality' ? [health, issues, results, versions, q.rules]
     : [health];
   const refreshing = activeQueries.some(query => query.isFetching);
   const connection = health.isPending ? 'Đang kiểm tra Java'
@@ -135,8 +134,7 @@ function Dashboard({ session, onLogout, logoutPending, logoutError }: {
         <Tabs value={historyKind} onChange={setHistoryKind} items={historyTabs}/>
         {historyKind === 'runs'
           ? <JobRunHistory key={historyJob ?? 'all'} jobs={jobs} sources={sources.data} initialJobId={historyJob} onRun={setRunId}/>
-          : <OperationsHistory key={historyKind} kind={historyKind} onRun={setRunId}
-              onRaw={setRawId} onWorkflow={openWorkflow} onOutput={openOutput} onAiRun={openAiRun}/>}
+          : <OperationsHistory onRun={setRunId} onRaw={setRawId} onAiRun={openAiRun}/>}
       </>}
 
       {section === 'jobs' && <>
@@ -159,7 +157,7 @@ function Dashboard({ session, onLogout, logoutPending, logoutError }: {
         <div className="management-toolbar">
           <button className="light-button" onClick={() => setOperation({ kind: 'validate-pending' })}>Validate dữ liệu chờ</button>
         </div>
-        <DataQualityPage key={`${qualityRun}-${qualityRaw}-${qualityView}`} initialTab={qualityView} rawFilter={qualityRaw} onRaw={setRawId} openIssues={issues} results={results} versions={versions} rules={q.rules} onSelect={setIssue} onRun={setRunId} runFilter={qualityRun} clearRunFilter={() => { setQualityRun(null); setQualityRaw(null); }}/>
+        <DataQualityPage key={`${qualityRun}-${qualityRaw}-${qualityView}`} initialTab={qualityView} rawFilter={qualityRaw} onRaw={setRawId} openIssues={issues} rules={q.rules} onSelect={setIssue} onRun={setRunId} onWorkflow={openWorkflow} onOutput={openOutput} runFilter={qualityRun} clearRunFilter={() => { setQualityRun(null); setQualityRaw(null); }}/>
       </>}
 
       {section === 'ai' && <AiOperationsPage key={aiRun?.id ?? 'ai'} onRun={setRunId} initialRun={aiRun}/>}
@@ -171,7 +169,7 @@ function Dashboard({ session, onLogout, logoutPending, logoutError }: {
       </>}
     </div>
     <RunDrawer onLinkedRun={setRunId} key={runId ?? 'none'} onOutput={openOutput} onProcess={id => openWorkflow({ mode: 'PROCESS_RUN', runId: id })} onRaw={id => { setRunId(null); setRawId(id); }} onIssue={value => { setRunId(null); setIssue(value); }} id={runId} onClose={() => setRunId(null)} onOperation={setOperation} onJob={id => { setRunId(null); openJobs(id); }} onSource={id => { setRunId(null); openSources(id); }} onQuality={id => { setRunId(null); openQuality(id, null, 'validation'); }}/>
-    <ValidationDrawer onRaw={id => { setIssue(null); setRawId(id); }} issue={issue} onClose={() => setIssue(null)} onRun={setRunId} onWorkflow={openWorkflow}/>
+    <ValidationDrawer key={issue?.id ?? 'none'} onRaw={id => { setIssue(null); setRawId(id); }} issue={issue} onClose={() => setIssue(null)} onRun={setRunId} onWorkflow={openWorkflow}/>
     <RawPayloadDrawer key={rawId ?? 'none'} onOutput={openOutput} id={rawId} onClose={() => setRawId(null)} onRun={id => { setRawId(null); setRunId(id); }} onIssue={value => { setRawId(null); setIssue(value); }} onOperation={value => { setRawId(null); setOperation(value); }} onQuality={(payloadId, ingestionRunId) => { setRawId(null); openQuality(ingestionRunId, payloadId, 'validation'); }} onVersions={id => { setRawId(null); openQuality(id, null, 'versions'); }}/>
     {operation && <OperationDrawer operation={operation} sources={sources.data} onClose={() => setOperation(null)} onRun={setRunId}/>}
     {trackedCommand && <CommandTracker id={trackedCommand} onRun={setRunId} onCommand={setTrackedCommand} onAiRun={openAiRun}/>}

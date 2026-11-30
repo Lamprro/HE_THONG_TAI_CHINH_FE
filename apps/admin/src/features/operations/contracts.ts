@@ -9,3 +9,4 @@ export interface DataSourceRequest { code: string; name: string; sourceType: typ
 export interface IngestionExecutionResponse { runId: string; rawPayloadId: string | null; status: string; upstreamStatus: number; contentType: string | null; checksumSha256: string | null; duplicateChecksum: boolean }
 export interface ValidationExecutionResponse { rawPayloadId: string; ingestionRunId: string; status: string; passed: number; failed: number; skipped: number; dataVersionId: string | null; alreadyProcessed: boolean }
 export interface ValidationRule { id: number; code: string; name: string; dataDomain: string; severity: string; ruleType: string; ruleConfig: unknown; description: string | null; isActive: boolean | null; createdAt: string; updatedAt: string; executorKey: string }
+export interface UpdateValidationRuleRequest { name: string; severity: 'CRITICAL' | 'ERROR' | 'WARNING' | 'INFO'; description: string | null; active: boolean; ruleConfig: Record<string, unknown> }

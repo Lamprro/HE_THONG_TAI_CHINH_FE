@@ -27,6 +27,7 @@ await page.route('**/api/**',async route=>{const request=route.request(),url=new
     if(path.endsWith('/retry')){const child={id:id(count++),status:'FAILED',action:'RUN_JOB',parent_command_id:queue.id,reason:body.reason,error_message:'Source quota 429',result_json:{category:'RATE_LIMIT'}};commands.set(child.id,child);return reply(child,202);}
     if(path.endsWith('/data-versions/'+pendingVersion.id+'/review')){pendingVersion.status=body.accept?'ACTIVE':'REJECTED';return reply(pendingVersion);}
     if(path.endsWith('/reviews')){notes.push({id:id(40),reason:body.reason,event_type:'ISSUE_REVIEWED'});return reply({validationStatusChanged:false});}
+if(path==='/api/admin/validation/rules/1'&&method==='PATCH'){return reply({id:1,code:'REQUIRED_FIELD',name:body.name,dataDomain:'MARKET_PRICE',severity:body.severity,ruleType:'SCHEMA',description:body.description,isActive:body.active,ruleConfig:body.ruleConfig,executorKey:'REQUIRED_FIELD',createdAt:'2026-10-16T00:00:00Z',updatedAt:'2026-10-16T01:00:00Z'});}
     if(path==='/api/admin/prompts'){newPrompt={...original,id:id(4),version:body.version,system_prompt:body.prompt,enabled:false};return reply(newPrompt);}
     if(path.endsWith('/enabled')){promoted=body.enabled;newPrompt.enabled=promoted;return reply({id:newPrompt.id,enabled:promoted});}
     return reply({message:'Unexpected fixture mutation'},400);
@@ -42,7 +43,11 @@ await page.route('**/api/**',async route=>{const request=route.request(),url=new
   if(path.startsWith('/api/admin/console/commands/'))return reply(commands.get(path.split('/').at(-1))||{});
   if(path.endsWith('/data/admin_commands'))return reply({rows:[queue],total:1});
   if(path.endsWith('/data/data_versions'))return reply({rows:[pendingVersion],total:1});
-  if(path.endsWith('/data/validation_results'))return reply({rows:[{id:id(6),rule_code:'REQUIRED_FIELD',result_status:'FAIL',message:'Missing source field',ingestion_run_id:id(10)}],total:1});
+  if(path.endsWith('/data/validation_results'))return reply({rows:[{id:id(6),validation_rule_id:1,rule_code:'REQUIRED_FIELD',severity:'ERROR',result_status:'FAIL',handling_status:'OPEN',validation_target:'RAW_PAYLOAD',message:'Missing source field',ingestion_run_id:id(10),checked_at:'2026-10-16T00:00:00Z'}],total:1});
+  if(path.endsWith('/data/validation_rules'))return reply({rows:[{id:1,code:'REQUIRED_FIELD',name:'Required field',data_domain:'MARKET_PRICE',severity:'ERROR',rule_type:'SCHEMA',description:'Required description',is_active:true,rule_config:{required:true},executor_key:'REQUIRED_FIELD',created_at:'2026-10-16T00:00:00Z',updated_at:'2026-10-16T00:00:00Z'}],total:1});
+  if(path.endsWith('/data/ingestion_runs'))return reply({rows:[{id:id(10),ingestion_job_id:null,data_source_id:1,status:'SUCCESS',started_at:'2026-10-16T00:00:00Z',fetched_count:14,inserted_count:0,updated_count:0,skipped_count:14,error_count:0,request_query_params:{symbol:'VNM'}}],total:1});
+  if(path==='/api/admin/console/runs/'+id(10))return reply({clickedRun:{id:id(10),ingestionJobId:null,jobCode:'OHLCV',jobName:'VnDirect OHLCV',dataSourceId:1,dataSourceCode:'VN',dataSourceName:'VNDIRECT',triggerType:'MANUAL',status:'SUCCESS',startedAt:'2026-10-16T00:00:00Z',finishedAt:'2026-10-16T00:00:02Z',requestQueryParams:{symbol:'VNM',operation:'OHLCV'},fetchedCount:14,insertedCount:0,updatedCount:0,skippedCount:14,rejectedCount:0,errorCount:0,errorMessage:null,metadata:{phase:1},requestMethod:'GET',requestUrl:'http://python/ohlcv',responseHttpStatus:200,responseContentType:'application/json',createdAt:'2026-10-16T00:00:00Z'},sourceRun:{id:id(10),ingestionJobId:null,dataSourceId:1,triggerType:'MANUAL',status:'SUCCESS',startedAt:'2026-10-16T00:00:00Z',finishedAt:'2026-10-16T00:00:02Z',requestQueryParams:{symbol:'VNM',operation:'OHLCV'},fetchedCount:14,insertedCount:0,updatedCount:0,skippedCount:14,rejectedCount:0,errorCount:0,errorMessage:null,metadata:{},requestMethod:'GET',requestUrl:'http://python/ohlcv',responseHttpStatus:200,responseContentType:'application/json',createdAt:'2026-10-16T00:00:00Z'},buildRuns:[{id:id(11),ingestionJobId:null,jobCode:'MARKET_PRICE_BUILD',jobName:'Build market prices',dataSourceId:1,triggerType:'WORKFLOW',status:'SUCCESS',startedAt:'2026-10-16T00:00:03Z',finishedAt:'2026-10-16T00:00:04Z',requestQueryParams:{},fetchedCount:14,insertedCount:0,updatedCount:0,skippedCount:14,rejectedCount:0,errorCount:0,errorMessage:null,metadata:{skipped:14},requestMethod:null,requestUrl:null,responseHttpStatus:null,responseContentType:null,createdAt:'2026-10-16T00:00:03Z'}],rawPayloads:[{id:id(20),ingestionRunId:id(10),dataSourceId:1,externalKey:'VNM',entityType:'OHLCV',sourceSymbol:'VNM',sourceUrl:'http://python/ohlcv',contentType:'application/json',body:null,checksumSha256:'a'.repeat(64),fetchedAt:'2026-10-16T00:00:00Z',createdAt:'2026-10-16T00:00:00Z'}],validationResults:[],versions:[{id:pendingVersion.id,dataDomain:'MARKET_PRICE',versionCode:'RUN-10',status:'ACTIVATED',parentDataVersionId:null,ingestionRunId:id(10),effectiveFrom:null,effectiveTo:null,rowCount:1,checksumSha256:'b'.repeat(64),notes:'Activated',createdAt:'2026-10-16T00:00:01Z',activatedAt:'2026-10-16T00:00:04Z'}],storageOutcome:{outputTable:'market_prices',versionId:pendingVersion.id,versionCode:'RUN-10',versionStatus:'ACTIVATED',versionWrittenCount:0,fetchedCount:14,insertedCount:0,updatedCount:0,skippedCount:14,skipReason:'Bỏ qua 14 bản ghi vì dữ liệu đã tồn tại y hệt trong market_prices.',symbol:'VNM',writtenPreview:[],existingCount:14,existingPreview:[{id:'p-1',symbol:'VNM',close_price:'64500',trading_date:'2026-10-16'}],existingExactFilters:{security_id:id(5),interval_code:'1d'}}});
+  if(path.endsWith('/data/market_prices'))return reply({rows:[{id:'p-1',symbol:'VNM',close_price:'64500',trading_date:'2026-10-16'}],total:1});
   if(path.includes('/issues/')&&path.endsWith('/reviews'))return reply(notes);
   if(path.endsWith('/configuration'))return reply({configured:false,llmConfigured:false,adminReviewRequired:true});
   if(path==='/api/admin/news-recovery/pending')return reply([{runId:id(7),articleId:id(8),status:'SUCCESS',proposal:{content:'Fixture proposal requiring review'}}]);
@@ -64,7 +69,7 @@ const views = [
   ['Tổng quan', []],
   ['Job & nguồn', ['Nguồn dữ liệu', 'Job lấy dữ liệu']],
   ['Luồng dữ liệu', []],
-  ['Tác vụ & lịch sử', ['Kiểm tra & ghi dữ liệu', 'Tác vụ nền', 'Lịch sử job']],
+  ['Tác vụ & lịch sử', ['Tác vụ nền', 'Lịch sử job']],
   ['Chất lượng dữ liệu', ['Phiên bản dữ liệu', 'Luật validation', 'Kết quả validation']],
   ['Tra cứu dữ liệu', []],
   ['Danh mục mã', ['Mã chứng khoán', 'Công ty']],
@@ -126,9 +131,10 @@ try{
   await page.setViewportSize({ width: 1440, height: 1000 });
   await button('Luồng dữ liệu').click();await page.getByLabel('Nguồn dữ liệu',{exact:true}).selectOption('VN');await page.getByLabel('Mã chứng khoán/chỉ số',{exact:true}).fill('FPT');await page.getByLabel('Từ ngày',{exact:true}).fill('2026-10-01');await page.getByLabel('Đến ngày',{exact:true}).fill('2026-10-16');await page.getByLabel('Lý do xử lý',{exact:true}).fill('Reviewed source range');await button('Kiểm tra phạm vi').click();await button('Xác nhận chạy luồng').click();await page.getByText('Kết quả nghiệp vụ: ACTIVATED',{exact:true}).waitFor();assert.equal(writes[0].body.action,'INGEST_VALIDATE_BUILD');assert.equal(writes[0].body.input.symbol,'FPT');
   await button('Tác vụ & lịch sử').click();await button('Tác vụ nền').click();await button('Theo dõi / xử lý').click();await button('Hủy tác vụ đang chờ').click();await page.getByLabel('Lý do xác nhận',{exact:true}).fill('Cancel queued fixture');await button('Xác nhận xử lý tác vụ').click();await button('Kiểm tra và gửi lại').waitFor();await button('Kiểm tra và gửi lại').click();await page.getByLabel('Lý do xác nhận',{exact:true}).fill('Reviewed original result, retry');await button('Xác nhận xử lý tác vụ').click();await page.getByText('Source quota 429',{exact:true}).waitFor();assert.equal(writes.find(w=>w.path.endsWith('/retry')).body.reviewed,true);
-  await button('Kiểm tra & ghi dữ liệu').click();await page.getByLabel('Trạng thái',{exact:true}).selectOption('FAIL');
+  assert.equal(await button('Kiểm tra & ghi dữ liệu').count(), 0);
+  await button('Chất lượng dữ liệu').click();await page.getByLabel('Trạng thái',{exact:true}).selectOption('FAIL');
   assert.equal(await page.getByRole('option', { name: 'Luật kiểm tra', exact: true }).count(), 0);
-  const filterBounds = await page.getByLabel('Trạng thái', { exact: true }).boundingBox();
+  const filterBounds = await page.locator('.ledger-filters select').last().boundingBox();
   const buttonBounds = await button('Lọc lịch sử').boundingBox();
   assert.ok(Math.abs(filterBounds.y + filterBounds.height - buttonBounds.y - buttonBounds.height) <= 1);
   await Promise.all([
@@ -186,8 +192,8 @@ try{
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
-  await button('Tác vụ & lịch sử').click(); await button('Kiểm tra & ghi dữ liệu').click();
-  await page.getByLabel('Danh mục chất lượng').selectOption('data_versions');
+  await button('Chất lượng dữ liệu').click();
+  await page.getByRole('tab', { name: 'Phiên bản dữ liệu' }).click();
   await button('Duyệt lệch nguồn').click();
   await page.getByLabel('Lý do duyệt').fill('Verified source outside the fixture');
   await button('Chấp nhận nguồn mới').click();
@@ -196,7 +202,20 @@ try{
   assert.equal(writes.find(w=>w.path.endsWith('/data-versions/'+pendingVersion.id+'/review')).body.accept,true);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await button('Chất lượng dữ liệu').click();
-  await page.getByRole('tab', { name: 'Luật validation' }).waitFor();
+  await page.getByRole('tab', { name: 'Luật validation' }).click();
+  await button('Chỉnh sửa').click();
+  await page.getByLabel('Tên luật').fill('Updated rule name');
+  await page.getByRole('dialog').getByLabel('Trạng thái bật').selectOption('false');
+  await button('Lưu thay đổi').click();
+  assert.equal(writes.find(w=>w.path==='/api/admin/validation/rules/1').body.active,false);
+  await button('Close').click();
+  await button('Tác vụ & lịch sử').click(); await button('Lịch sử job').click();
+  await button('Mở lượt chạy').click();
+  await page.getByText('Đã ghi 0 dòng vào market_prices · Thêm mới 0 · Cập nhật 0 · Bỏ qua 14', { exact: true }).waitFor();
+  await page.getByText('Bỏ qua 14 bản ghi vì dữ liệu đã tồn tại y hệt trong market_prices.', { exact: true }).waitFor();
+  await button('Tra cứu dữ liệu liên quan').click();
+  await page.getByRole('heading', { name: 'Tra cứu dữ liệu', level: 1 }).waitFor();
+  await page.getByText('64500', { exact: true }).waitFor();
   assert.equal(await button('Chất lượng BCTC').count(), 0);
   console.log('FULL FLOWS UI PASS: typed canonical pipeline, queued cancellation, reviewed retry, issue note, forecast eligibility gate, recovery approval separated from analysis, immutable prompt version/promotion, mobile and no credential persistence. All APIs intercepted; no real provider, AI or business DB writes.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}
