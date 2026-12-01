@@ -7,10 +7,10 @@ import { dateTime } from '../../shared/utils/format';
 import { statusLabels, statusTone } from './dataViews';
 import { ApiResult, Records, type Row } from './Records';
 
-import { MarketSuitePanel } from './MarketSuitePanel';
+import { MarketSuitePanel, SuiteResults } from './MarketSuitePanel';
 
 const base = '/api/admin/local-ai';
-type Job = { id: string; kind: string; status: string; trigger: string; created_at: string; reason: string; log?: string; error?: string; result?: unknown };
+type Job = { id: string; kind: string; status: string; trigger: string; created_at: string; reason: string; log?: string; error?: string; finished_at?:string; result?: {version?:string; tasks?:string[]; cutoff?:string; runs?:{name:string;experiment_id:string}[]} | null };
 type Model = { id: string; experiment_id?: string; method: string; frequency: string; status: string; created_at: string; backed_up?: boolean;
   artifact?: {fit_rows?: number; fit_cutoff?: string} };
 type Metrics = { origin_auc?: number | null; rank_ic?: number | null };
@@ -64,9 +64,12 @@ export function LocalAiPanel() {
       {(train.error || toggle.error) && <p role="alert">{(train.error || toggle.error)?.message}</p>}
     </Panel>
     <Panel title="Lịch sử Local AI"><QueryState query={jobs} empty="Chưa có lượt chạy.">
-      <div className="table-scroll"><PaginatedTable><thead><tr><th>Lượt chạy</th><th>Kích hoạt</th><th>Trạng thái</th><th>Bắt đầu yêu cầu</th></tr></thead>
-        <tbody>{jobs.data?.filter(j=>(j.kind==='market_suite')===market).map(j => <tr key={j.id}><td><button className="text-button" onClick={() => select(j.id)}>{j.kind} · {j.id}</button></td>
-          <td>{j.trigger === 'AUTO' ? 'Tự động':'Thủ công'}</td><td><Badge tone={statusTone(j.status)}>{statusLabels[j.status] ?? j.status}</Badge></td><td>{dateTime(j.created_at)}</td></tr>)}</tbody>
+      <div className="table-scroll"><PaginatedTable><thead><tr><th>Lượt chạy</th>{market && <th>Phạm vi</th>}<th>Kích hoạt</th><th>Trạng thái</th><th>Bắt đầu yêu cầu</th>{market && <th>Dự báo</th>}</tr></thead>
+        <tbody>{jobs.data?.filter(j=>(j.kind==='market_suite')===market).map(j => <tr key={j.id}><td><button className="text-button" onClick={() => select(j.id)}>{market?'Xem lượt huấn luyện':j.kind} · {j.id}</button></td>
+          {market && <td>Rổ nhiều mã<small>{j.result?.cutoff ? 'Dữ liệu đến '+j.result.cutoff : '—'}{j.result?.tasks && ' · '+j.result.tasks.length+' tác vụ'}</small></td>}
+          <td>{j.trigger === 'AUTO' ? 'Tự động':'Thủ công'}</td><td><Badge tone={statusTone(j.status)}>{statusLabels[j.status] ?? j.status}</Badge></td><td>{dateTime(j.created_at)}</td>{market && <td>
+            {j.result?.version ? <button className="light-button" onClick={()=>select(j.id)}>Xem chỉ số & chọn mã</button> : '—'}
+          </td>}</tr>)}</tbody>
       </PaginatedTable></div></QueryState></Panel>
     {!market && <Panel title="Phiên bản mô hình"><QueryState query={models} empty="Chưa có mô hình."><div className="table-scroll"><PaginatedTable>
       <thead><tr><th>Mô hình</th><th>Kỳ</th><th>Trạng thái</th><th>Tạo lúc</th><th>Bản sao</th></tr></thead><tbody>{models.data?.map(m => <tr key={m.id}>
@@ -75,7 +78,16 @@ export function LocalAiPanel() {
         <td>{dateTime(m.created_at)}</td><td>{m.backed_up ? 'Đã sao lưu':'—'}</td></tr>)}</tbody>
     </PaginatedTable></div></QueryState></Panel>}
     {selected && <Drawer title="Chi tiết lượt chạy Local AI" subtitle={selected} onClose={() => select('')}><QueryState query={job}>
-      <p>{job.data?.reason}</p>{job.data?.error && <p role="alert">{job.data.error}</p>}<h3>Nhật ký</h3><pre>{job.data?.log || 'Đang chờ nhật ký.'}</pre>
+      {job.data && <p><Badge tone={statusTone(job.data.status)}>{statusLabels[job.data.status] ?? job.data.status}</Badge>
+        {' · '}{job.data.trigger==='AUTO'?'Tự động':'Thủ công'} · {dateTime(job.data.created_at)}
+        {job.data.finished_at && ' → '+dateTime(job.data.finished_at)}</p>}
+      <p>{job.data?.reason==='Canonical data updated'?'Dữ liệu chuẩn vừa cập nhật':job.data?.reason}</p>
+      {job.data?.error && <p role="alert">{job.data.error}</p>}
+      {job.data?.kind==='market_suite' && job.data.result?.version && job.data.result.tasks?.length ? <>
+        <p>Huấn luyện trên rổ nhiều mã · Dữ liệu đến {job.data.result.cutoff}</p>
+        <SuiteResults key={job.data.result.version} version={job.data.result.version} tasks={job.data.result.tasks}/>
+      </> : null}
+      <details><summary>Nhật ký kỹ thuật</summary><pre>{job.data?.log || 'Đang chờ nhật ký.'}</pre></details>
       {((job.data?.result as {runs?:{name:string; experiment_id:string}[]})?.runs ?? []).map(run =>
         <TrainingReport key={run.experiment_id} id={run.experiment_id} title={run.name}/>)}
       {job.data?.result != null && <details><summary>Kết quả gốc</summary><ApiResult value={job.data.result}/></details>}</QueryState></Drawer>}
