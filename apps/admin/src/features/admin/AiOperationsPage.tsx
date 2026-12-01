@@ -6,6 +6,7 @@ import { safeObject } from '../../shared/utils/format';
 import { ApiResult, Records, type Row } from './Records';
 import { CommandTracker, submitCommand, useCommand } from './CommandTracker';
 import type { Security } from '../data-scope/contracts';
+import { LocalAiPanel } from './LocalAiPanel';
 import { PromptManager } from './PromptManager';
 import { AiRunHistory, forecastTask, type RunLink } from './AiRunHistory';
 
@@ -21,10 +22,10 @@ export function AiOperationsPage({ onRun, initialRun }: { onRun: (id: string) =>
   const openRun = (run: RunLink) => { setSelection(run); setTab('history'); };
   return <div className="admin-stack">
     <div className="toolbar">{[['forecast', 'Dự báo'], ['news', 'Phân tích tin'], ['recovery', 'Khôi phục & duyệt'],
-      ['history', 'Lịch sử LLM'], ['prompts', 'Prompt & cấu hình']].map(([id, title]) =>
+      ['local-ai', 'Local AI'], ['history', 'Lịch sử LLM'], ['prompts', 'Prompt & cấu hình']].map(([id, title]) =>
       <button className={tab === id ? 'primary-button' : 'light-button'} key={id}
         onClick={() => { if (id !== tab) { setSelection(null); setForecastSeed(undefined); setRecoverySeed(undefined); setTab(id); } }}>{title}</button>)}</div>
-    {tab === 'prompts' ? <PromptManager/> : tab === 'history' ?
+    {tab === 'local-ai' ? <LocalAiPanel/> : tab === 'prompts' ? <PromptManager/> : tab === 'history' ?
       <AiRunHistory selection={selection} onSelect={setSelection}
         onResumeForecast={(request, commandId) => { setForecastSeed({ request, commandId }); setTab('forecast'); }}
         onRecovery={(run, article) => { setRecoverySeed({ run, article }); setSelection(null); setTab('recovery'); }}/> :
