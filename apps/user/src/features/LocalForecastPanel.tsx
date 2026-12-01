@@ -1,9 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Activity } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { apiPage } from '../shared/api';
 import { date } from '../shared/format';
-import { Pagination, QueryState } from '../shared/ui';
+import { QueryState } from '../shared/ui';
 
 type Metric = { task: string; period: string; direction?: 'UP' | 'NOT_UP'; score?: string;
   fraction?: string; p10?: string; p50?: string; p90?: string };
@@ -26,18 +26,38 @@ function value(metric: Metric) {
 }
 
 export function LocalForecastPanel({ symbol, exchange }: { symbol: string; exchange: string }) {
-  const [page, setPage] = useState(0);
-  const [size, setSize] = useState(10);
-  const query = useQuery({ queryKey: ['local-forecasts', symbol, exchange, page, size],
-    queryFn: ({ signal }) => apiPage<Forecast>('localForecasts', [symbol], { exchange, page, size }, signal),
-    refetchInterval: 60_000 });
-  const data = query.data;
+  const end = useRef<HTMLDivElement>(null);
+  const query = useInfiniteQuery({
+    queryKey: ['local-forecasts', symbol, exchange],
+    initialPageParam: 0,
+    queryFn: ({ signal, pageParam }) => apiPage<Forecast>('localForecasts', [symbol],
+      { exchange, page: pageParam, size: 10 }, signal),
+    getNextPageParam: last => last.hasNext ? last.page + 1 : undefined,
+    refetchInterval: 60_000,
+  });
+  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = query;
+  useEffect(() => {
+    const target = end.current;
+    if (!target || !hasNextPage || isFetching || isFetchNextPageError) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) void fetchNextPage({ cancelRefetch: false });
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
+
+  // New publications may shift page boundaries between two reads.
+  const seen = new Set<string>();
+  const rows = query.data?.pages.flatMap(p => p.items).filter(row => {
+    const key = row.cutoff + '/' + row.issuedAt;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }) ?? [];
   return <section className="panel" aria-labelledby="local-forecast-title">
-    <div className="panel-heading"><h2 id="local-forecast-title"><Activity size={16} aria-hidden="true" /> Local AI</h2>
-      <label>Số bản mỗi trang <select value={size} onChange={e => { setSize(Number(e.target.value)); setPage(0); }}>
-        {[10,50,100,500].map(n => <option key={n}>{n}</option>)}</select></label></div>
-    <QueryState loading={query.isPending} error={query.error} retry={query.refetch}>
-      {data?.items.length ? <ul className="scenario-list">{data.items.map(row =>
+    <div className="panel-heading"><h2 id="local-forecast-title"><Activity size={16} aria-hidden="true" /> Local AI</h2></div>
+    <QueryState loading={query.isPending} error={query.data ? null : query.error} retry={query.refetch}>
+      {rows.length ? <ul className="scenario-list">{rows.map(row =>
         <li key={row.cutoff + '/' + row.issuedAt}><details className="local-ai-result"><summary>
           <strong>Dữ liệu đến {date(row.cutoff)}</strong> <span className="fact-kind-tag">Nghiên cứu</span>
           <span className="muted">Lập lúc {timestamp.format(new Date(row.issuedAt))} · {row.metrics.length} chỉ tiêu</span>
@@ -46,8 +66,11 @@ export function LocalForecastPanel({ symbol, exchange }: { symbol: string; excha
         </summary><div className="table-scroll"><table><thead><tr><th>Chỉ tiêu</th><th>Kỳ dự báo</th><th>Kết quả</th></tr></thead>
           <tbody>{row.metrics.map(m => <tr key={m.task}><td>{labels[m.task]}</td>
             <td>{m.period.replace(/^(\d{4})Q(\d)$/, 'Q$2/$1')}</td><td>{value(m)}</td></tr>)}</tbody></table></div>
-        </details></li>)}</ul> : <div className="state"><strong>Chưa có dự báo Local AI được hiển thị cho {symbol}</strong></div>}
+        </details></li>)}</ul> : <p className="local-ai-status">Chưa có dự báo Local AI cho {symbol}.</p>}
     </QueryState>
-    {data && (page > 0 || data.hasNext) && <Pagination page={page} total={data.total} hasNext={data.hasNext} onChange={setPage} />}
+    {hasNextPage && <div ref={end} className="local-ai-list-end" aria-hidden="true" />}
+    {query.isFetchingNextPage && <p className="local-ai-status" role="status">Đang tải thêm dự báo…</p>}
+    {isFetchNextPageError && <p className="local-ai-status" role="alert">Chưa tải được các dự báo cũ hơn.{' '}
+      <button type="button" onClick={() => void fetchNextPage({ cancelRefetch: false })}>Thử lại</button></p>}
   </section>;
 }

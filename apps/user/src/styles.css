@@ -902,6 +902,8 @@ td.flash { animation: flash 1.2s ease-out; }
 .auth-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
 .local-ai-result { padding: 0.9rem 1rem; }
+.local-ai-list-end { height: 1px; }
+.local-ai-status { margin: 0; padding: 12px 20px; color: #a5b6c9; }
 .local-ai-result summary { cursor: pointer; line-height: 1.6; }
 .local-ai-result summary > * { margin-inline-end: 0.7rem; }
 .local-ai-result .table-scroll { margin-top: 0.65rem; }
