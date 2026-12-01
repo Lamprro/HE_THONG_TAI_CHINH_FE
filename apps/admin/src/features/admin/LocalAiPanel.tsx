@@ -7,6 +7,8 @@ import { dateTime } from '../../shared/utils/format';
 import { statusLabels, statusTone } from './dataViews';
 import { ApiResult, Records, type Row } from './Records';
 
+import { MarketSuitePanel } from './MarketSuitePanel';
+
 const base = '/api/admin/local-ai';
 type Job = { id: string; kind: string; status: string; trigger: string; created_at: string; reason: string; log?: string; error?: string; result?: unknown };
 type Model = { id: string; experiment_id?: string; method: string; frequency: string; status: string; created_at: string; backed_up?: boolean;
@@ -20,15 +22,16 @@ const eventLabels: Record<string,string> = {PUBLISH:'Bật', SUPERSEDED:'Thay b�
 type Schedule = { enabled: boolean; mode?: string; interval_minutes: number };
 
 export function LocalAiPanel() {
+  const [market, setMarket] = useState(true);
   const cache = useQueryClient();
-  const options = useQuery({queryKey:['local-ai','options'],queryFn:()=>getJson<{pipeline:Row[]}>(API_BASE,base+'/options')});
+  const options = useQuery({enabled:!market,queryKey:['local-ai','options'],queryFn:()=>getJson<{pipeline:Row[]}>(API_BASE,base+'/options')});
   const [selected, select] = useState('');
   const [model, setModel] = useState<Model | null>(null);
   const [action, setAction] = useState<keyof typeof actions | null>(null);
   const [reason, setReason] = useState('');
   const [approval, setApproval] = useState('');
   const jobs = useQuery({queryKey: ['local-ai','jobs'], queryFn: () => getJson<Job[]>(API_BASE, base+'/jobs'), refetchInterval: 5000});
-  const models = useQuery({queryKey: ['local-ai','models'], queryFn: () => getJson<Model[]>(API_BASE, base+'/models'), refetchInterval: 15000});
+  const models = useQuery({enabled:!market,queryKey: ['local-ai','models'], queryFn: () => getJson<Model[]>(API_BASE, base+'/models'), refetchInterval: 15000});
   const schedule = useQuery({queryKey: ['local-ai','auto'], queryFn: () => getJson<Schedule>(API_BASE, base+'/auto')});
   const job = useQuery({queryKey: ['local-ai','job',selected], enabled: !!selected, queryFn: () => getJson<Job>(API_BASE, base+'/jobs/'+selected),
     refetchInterval: q => ['QUEUED','RUNNING'].includes(q.state.data?.status ?? '') ? 3000 : false});
@@ -36,20 +39,24 @@ export function LocalAiPanel() {
   const current = models.data?.find(m => m.id === model?.id) ?? model;
   const details = useQuery({queryKey:['local-ai','model',model?.id], enabled:!!model,
     queryFn:() => getJson<ModelDetails>(API_BASE, base+'/models/'+model!.id+'/details')});
-  const train = useMutation({mutationFn: () => postJson<{job_id:string}>(API_BASE,base+'/pipeline',{reason:reason.trim()}),
+  const train = useMutation({mutationFn: () => postJson<{job_id:string}>(API_BASE,base+(market?'/market-suite/train':'/pipeline'),{reason:reason.trim()}),
     onSuccess: data => { select(data.job_id); setReason(''); void refresh(); }});
   const toggle = useMutation({mutationFn: (enabled:boolean) => putJson<Schedule>(API_BASE,base+'/auto',{enabled}), onSuccess: refresh});
   const change = useMutation({mutationFn: () => postJson(API_BASE,base+'/models/'+model!.id+'/'+action,{reason:approval.trim()}),
     onSuccess: async () => { setAction(null); setApproval(''); await refresh(); }});
   return <>
-    <Panel title="Huấn luyện Local AI">
-      <details><summary>Cấu hình pipeline hiện tại</summary><QueryState query={options}>
-        <Records rows={options.data?.pipeline ?? []}/></QueryState></details>
-      <QueryState query={schedule}>{schedule.data && <div className="toolbar">
+    <div className="toolbar">{[[true,'Dự báo thị trường'],[false,'Xếp hạng cổ phiếu']].map(([value,label])=>
+      <button key={String(label)} aria-pressed={market===value} className={market===value?'primary-button':'light-button'}
+        onClick={()=>{setMarket(value===true);setReason('');train.reset();select('');setModel(null);}}>{label}</button>)}</div>
+    {market && <MarketSuitePanel/>}
+    <Panel title={market?'Huấn luyện bộ dự báo thị trường':'Huấn luyện xếp hạng'}>
+      {!market && <details><summary>Cấu hình pipeline hiện tại</summary><QueryState query={options}>
+        <Records rows={options.data?.pipeline ?? []}/></QueryState></details>}
+      {market && <QueryState query={schedule}>{schedule.data && <div className="toolbar">
         <Badge tone={schedule.data.enabled ? 'green':'neutral'}>{schedule.data.enabled ? 'Tự train đang bật':'Tự train đang tắt'}</Badge>
         <span>{schedule.data.mode === 'monthly' ? 'Theo tháng' : 'Sau lô giá, chỉ số hoặc BCTC đã ghi'} · Kiểm tra mỗi {schedule.data.interval_minutes} phút</span>
         <button className="light-button" disabled={toggle.isPending} onClick={() => toggle.mutate(!schedule.data!.enabled)}>{schedule.data.enabled ? 'Tắt tự train':'Bật tự train'}</button>
-      </div>}</QueryState>
+      </div>}</QueryState>}
       <form className="ledger-filters" onSubmit={e => {e.preventDefault(); if (!train.isPending && reason.trim().length >= 5) train.mutate();}}>
         <label>Lý do chạy<input value={reason} minLength={5} maxLength={300} required onChange={e => setReason(e.target.value)}/></label>
         <button className="primary-button" disabled={train.isPending || reason.trim().length < 5}>Chạy pipeline</button>
@@ -58,15 +65,15 @@ export function LocalAiPanel() {
     </Panel>
     <Panel title="Lịch sử Local AI"><QueryState query={jobs} empty="Chưa có lượt chạy.">
       <div className="table-scroll"><PaginatedTable><thead><tr><th>Lượt chạy</th><th>Kích hoạt</th><th>Trạng thái</th><th>Bắt đầu yêu cầu</th></tr></thead>
-        <tbody>{jobs.data?.map(j => <tr key={j.id}><td><button className="text-button" onClick={() => select(j.id)}>{j.kind} · {j.id}</button></td>
+        <tbody>{jobs.data?.filter(j=>(j.kind==='market_suite')===market).map(j => <tr key={j.id}><td><button className="text-button" onClick={() => select(j.id)}>{j.kind} · {j.id}</button></td>
           <td>{j.trigger === 'AUTO' ? 'Tự động':'Thủ công'}</td><td><Badge tone={statusTone(j.status)}>{statusLabels[j.status] ?? j.status}</Badge></td><td>{dateTime(j.created_at)}</td></tr>)}</tbody>
       </PaginatedTable></div></QueryState></Panel>
-    <Panel title="Phiên bản mô hình"><QueryState query={models} empty="Chưa có mô hình."><div className="table-scroll"><PaginatedTable>
+    {!market && <Panel title="Phiên bản mô hình"><QueryState query={models} empty="Chưa có mô hình."><div className="table-scroll"><PaginatedTable>
       <thead><tr><th>Mô hình</th><th>Kỳ</th><th>Trạng thái</th><th>Tạo lúc</th><th>Bản sao</th></tr></thead><tbody>{models.data?.map(m => <tr key={m.id}>
         <td><button className="text-button" onClick={() => {setModel(m); setAction(null); setApproval(''); change.reset();}}>{m.method}</button><small>{m.id}</small></td>
         <td>{m.frequency === 'quarter' ? 'Quý':'Tháng'}</td><td><Badge tone={m.status === 'ACTIVE' ? 'green':'neutral'}>{{TRAINED:'Đã train',ACTIVE:'Đang phục vụ',DISABLED:'Đã tắt',SUPERSEDED:'Đã thay thế',ROLLED_BACK:'Đã thu hồi'}[m.status] ?? m.status}</Badge></td>
         <td>{dateTime(m.created_at)}</td><td>{m.backed_up ? 'Đã sao lưu':'—'}</td></tr>)}</tbody>
-    </PaginatedTable></div></QueryState></Panel>
+    </PaginatedTable></div></QueryState></Panel>}
     {selected && <Drawer title="Chi tiết lượt chạy Local AI" subtitle={selected} onClose={() => select('')}><QueryState query={job}>
       <p>{job.data?.reason}</p>{job.data?.error && <p role="alert">{job.data.error}</p>}<h3>Nhật ký</h3><pre>{job.data?.log || 'Đang chờ nhật ký.'}</pre>
       {((job.data?.result as {runs?:{name:string; experiment_id:string}[]})?.runs ?? []).map(run =>

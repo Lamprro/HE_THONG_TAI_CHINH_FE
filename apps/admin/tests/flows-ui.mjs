@@ -21,6 +21,9 @@ const original={id:id(3),task_code:'NEWS_SUMMARY',version:'v1',enabled:true,syst
 page.on('pageerror',e=>errors.push(e.message));
 await page.route('**/api/**',async route=>{const request=route.request(),url=new URL(request.url()),path=url.pathname,method=request.method();const reply=(body,status=200)=>route.fulfill({status,json:body,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,OPTIONS'}});
   if(method==='OPTIONS')return reply({});
+  if(path==='/api/admin/local-ai/market-suite')return reply([{id:'market-v2-20261023',active:false,cutoff:'2026-09-30',snapshot_time:'2026-10-23',tasks:['return_h1'],backed_up:false}]);
+  if(path==='/api/admin/local-ai/market-suite/market-v2-20261023/events')return reply([]);
+  if(path==='/api/admin/local-ai/market-suite/market-v2-20261023/tasks/return_h1')return reply({summary:{selection:{selected:'MEDIAN'},development:{},retrospective:{},origins:10,matured:8,latest_rows:2},plan:{},contract:{},selection_time:{},folds:[{rows:8}]});
   if(path==='/api/admin/local-ai/models')return reply([model]);
   if(path==='/api/admin/local-ai/options')return reply({pipeline:[{name:'V2-month',frequency:'month'}]});
   if(path.endsWith('/experiments/'+model.experiment_id))return reply({status:'COMPLETE_RESEARCH',config:{},dataset_summary:{rows:100},folds:[{cutoff:'2024-06-30',rows:80}],grid_results:{},result:{selected:'Baseline A'}});
@@ -111,6 +114,10 @@ try{
   await button('Vận hành AI').click();
   await button('Local AI').click();
   assert.equal(await button('Phân tích tin').count(),0);
+  await button('Tỷ suất sinh lời').click();
+  await page.getByText('Các lượt khớp mô hình (1)',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await button('Xếp hạng cổ phiếu').click();
   await button(model.method).click();
   await page.getByText('0.620',{exact:true}).waitFor();
   await page.getByText('Chi tiết huấn luyện',{exact:true}).click();
