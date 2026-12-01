@@ -4,6 +4,7 @@ import { MarketPage, SecuritiesPage, WatchlistPage } from '../features/Market';
 import { fixed, signed } from '../shared/format';
 import { liveEnabled, liveSources, useLiveQuotes } from '../shared/live';
 import { SearchBox } from '../shared/SearchBox';
+import { useUserAuth } from '../shared/auth';
 import { securityLink, useRoute, useWatchlist } from '../shared/ui';
 
 const SecurityPage = lazy(() => import('../features/Security').then(module => ({ default: module.SecurityPage })));
@@ -77,6 +78,7 @@ function RightRail() {
 export function App() {
   const { path, params } = useRoute();
   const { saved } = useWatchlist();
+  const { user, openAuth, logout } = useUserAuth();
   const active = (item: { path: string; match?: string }) => path === item.path || Boolean(item.match && path.startsWith(item.match)) || (item.path === '/market' && (path === '/' || path === ''));
   return <div className="app-shell">
     <aside className="sidebar"><a href="#/market" className="brand"><span><ChartNoAxesCombined size={24} /></span>TÀI CHÍNH<small>USER TERMINAL</small></a>
@@ -84,7 +86,22 @@ export function App() {
       <div className="sidebar-bottom"><Database size={17} /><span>Dữ liệu có nguồn<small>Giá · Tài chính · Tin tức</small></span></div>
     </aside>
     <div className="workspace">
-      <header className="topbar"><span className="workspace-label">Thị trường Việt Nam</span><SearchBox /><span className="profile-mark" title="Không gian cá nhân trên trình duyệt">CN</span></header>
+      <header className="topbar">
+        <span className="workspace-label">Thị trường Việt Nam</span>
+        <SearchBox />
+        {user ? (
+          <div className="auth-bar">
+            <span className="profile-mark" title={`Đã đăng nhập: ${user.username} (lưu danh sách theo dõi vĩnh viễn)`}>{user.username.slice(0, 2).toUpperCase()}</span>
+            <span className="auth-username">{user.username}</span>
+            <button type="button" onClick={() => void logout()}>Đăng xuất</button>
+          </div>
+        ) : (
+          <div className="auth-bar">
+            <button type="button" onClick={() => openAuth('login')}>Đăng nhập</button>
+            <button type="button" className="primary" onClick={() => openAuth('register')}>Đăng ký</button>
+          </div>
+        )}
+      </header>
       <div className="content-layout"><main id="main-content"><ErrorBoundary key={path}><Suspense fallback={<div className="state" role="status">Đang mở trang…</div>}>{route(path, params)}</Suspense></ErrorBoundary></main><RightRail /></div>
       <footer>© {new Date().getFullYear()} Tài Chính <span>Múi giờ dữ liệu · Asia/Ho_Chi_Minh</span></footer>
     </div>

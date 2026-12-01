@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Star } from 'lucide-react';
-import { parseWatchlist, WATCH_KEY, type SavedListing } from './watchlist';
+import { apiBase } from './api';
+import { useUserAuth } from './auth';
+import { parseWatchlist, type SavedListing } from './watchlist';
 
 export function securityLink(symbol: string, exchange: string): string {
   return '#/security/' + encodeURIComponent(symbol) + '?exchange=' + encodeURIComponent(exchange);
@@ -22,36 +25,126 @@ export function useTitle(title: string) {
   useEffect(() => { document.title = title + ' · Tài Chính'; return () => { document.title = 'Tài Chính • Thị trường'; }; }, [title]);
 }
 
+type WatchlistPayload = {
+  mode: 'ACCOUNT' | 'GUEST';
+  ttlDays: number | null;
+  items: SavedListing[];
+};
+
+let watchlistMutationQueue: Promise<unknown> = Promise.resolve();
+let pendingWatchlistMutations = 0;
+
 export function useWatchlist() {
-  const read = () => { try { return parseWatchlist(localStorage.getItem(WATCH_KEY)); } catch { return []; } };
-  const [saved, setSaved] = useState(read);
+  const { token, clearSession } = useUserAuth();
+  const queryClient = useQueryClient();
   const [storageError, setStorageError] = useState('');
-  useEffect(() => {
-    const update = () => setSaved(read());
-    window.addEventListener('storage', update);
-    window.addEventListener('watchlist-change', update);
-    return () => { window.removeEventListener('storage', update); window.removeEventListener('watchlist-change', update); };
-  }, []);
-  function toggle(listing: SavedListing) {
-    const current = read();
-    const exists = current.some(row => row.symbol === listing.symbol && row.exchange === listing.exchange);
-    if (!exists && current.length >= 100) { setStorageError('Danh sách đã có 100 mã. Hãy bỏ một mã trước khi thêm.'); return; }
-    const next = exists ? current.filter(row => row.symbol !== listing.symbol || row.exchange !== listing.exchange) : [...current, listing];
-    try {
-      localStorage.setItem(WATCH_KEY, JSON.stringify(next));
-      setSaved(next);
+  const queryKey = ['watchlist', token ?? 'guest'] as const;
+
+  const requestWatchlist = async (path: string, init: RequestInit = {}): Promise<WatchlistPayload> => {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+    const response = await fetch(`${apiBase.replace(/\/$/, '')}/api/v1/watchlist${path}`, {
+      ...init,
+      credentials: 'include',
+      headers,
+    });
+    if (response.status === 401 && token) {
+      clearSession();
+    }
+    if (!response.ok) {
+      let msg = 'Không thể cập nhật danh sách theo dõi trên máy chủ.';
+      try {
+        const err = await response.json() as { message?: string };
+        if (typeof err?.message === 'string' && err.message.trim()) msg = err.message;
+      } catch { /* keep fallback */ }
+      throw new Error(msg);
+    }
+    return await response.json() as WatchlistPayload;
+  };
+
+  const query = useQuery({
+    queryKey,
+    staleTime: 30_000,
+    queryFn: () => requestWatchlist(''),
+  });
+
+  const mutation = useMutation({
+    mutationFn: (action: { kind: 'add'; item: SavedListing } | { kind: 'remove'; item: SavedListing } | { kind: 'import'; items: SavedListing[] }) => {
+      const run = () => {
+        if (action.kind === 'remove') {
+          const params = new URLSearchParams({ symbol: action.item.symbol, exchange: action.item.exchange });
+          return requestWatchlist(`/items?${params.toString()}`, { method: 'DELETE' });
+        }
+        if (action.kind === 'add') {
+          return requestWatchlist('/items', { method: 'POST', body: JSON.stringify(action.item) });
+        }
+        return requestWatchlist('/import', { method: 'POST', body: JSON.stringify({ items: action.items }) });
+      };
+      const queued = watchlistMutationQueue.then(run, run);
+      watchlistMutationQueue = queued.catch(() => undefined);
+      return queued;
+    },
+    onMutate: async action => {
+      pendingWatchlistMutations += 1;
+      await queryClient.cancelQueries({ queryKey });
+      const previous = queryClient.getQueryData<WatchlistPayload>(queryKey);
+      const currentItems = previous?.items ?? [];
+      let nextItems = currentItems;
+      if (action.kind === 'add') {
+        const exists = currentItems.some(r => r.symbol === action.item.symbol && r.exchange === action.item.exchange);
+        nextItems = exists ? currentItems : [...currentItems, action.item];
+      } else if (action.kind === 'remove') {
+        nextItems = currentItems.filter(r => !(r.symbol === action.item.symbol && r.exchange === action.item.exchange));
+      } else {
+        nextItems = action.items;
+      }
+      queryClient.setQueryData<WatchlistPayload>(queryKey, {
+        mode: previous?.mode ?? (token ? 'ACCOUNT' : 'GUEST'),
+        ttlDays: previous?.ttlDays ?? (token ? null : 7),
+        items: nextItems,
+      });
+      return { previous };
+    },
+    onSuccess: data => {
       setStorageError('');
-      window.dispatchEvent(new Event('watchlist-change'));
-    } catch { setStorageError('Trình duyệt chưa cho phép lưu danh sách theo dõi.'); }
+      pendingWatchlistMutations = Math.max(0, pendingWatchlistMutations - 1);
+      if (pendingWatchlistMutations === 0) {
+        queryClient.setQueryData(queryKey, data);
+      }
+    },
+    onError: (error, _action, context) => {
+      pendingWatchlistMutations = Math.max(0, pendingWatchlistMutations - 1);
+      if (pendingWatchlistMutations === 0 && context?.previous) {
+        queryClient.setQueryData(queryKey, context.previous);
+      }
+      setStorageError(error instanceof Error ? error.message : 'Không thể lưu danh sách theo dõi.');
+    },
+  });
+
+  const saved = query.data?.items ?? [];
+  const mode = query.data?.mode ?? (token ? 'ACCOUNT' : 'GUEST');
+  const ttlDays = query.data?.ttlDays ?? (mode === 'GUEST' ? 7 : null);
+
+  function toggle(listing: SavedListing) {
+    const exists = saved.some(row => row.symbol === listing.symbol && row.exchange === listing.exchange);
+    if (!exists && saved.length >= 100) {
+      setStorageError('Danh sách đã có 100 mã. Hãy bỏ một mã trước khi thêm.');
+      return;
+    }
+    mutation.mutate({ kind: exists ? 'remove' : 'add', item: listing });
   }
+
   /** Replace the whole list (import). Input goes through the same validation as stored data. */
   function replaceAll(raw: string): number {
     const next = parseWatchlist(raw);
-    try { localStorage.setItem(WATCH_KEY, JSON.stringify(next)); setSaved(next); setStorageError(''); window.dispatchEvent(new Event('watchlist-change')); }
-    catch { setStorageError('Trình duyệt chưa cho phép lưu danh sách theo dõi.'); }
+    mutation.mutate({ kind: 'import', items: next });
     return next.length;
   }
-  return { saved, toggle, replaceAll, storageError };
+
+  return { saved, mode, ttlDays, isLoading: query.isPending, toggle, replaceAll, storageError };
 }
 
 export function Follow({ listing }: { listing: SavedListing }) {
