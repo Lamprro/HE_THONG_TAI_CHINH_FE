@@ -8,13 +8,21 @@ import { statusLabels, statusTone } from './dataViews';
 
 const base = '/api/admin/local-ai';
 type Job = { id: string; kind: string; status: string; trigger: string; created_at: string; reason: string; log?: string; error?: string; result?: unknown };
-type Model = { id: string; method: string; frequency: string; status: string; created_at: string };
+type Model = { id: string; method: string; frequency: string; status: string; created_at: string; backed_up?: boolean;
+  artifact?: {fit_rows?: number; fit_cutoff?: string} };
+type Metrics = { origin_auc?: number | null; rank_ic?: number | null };
+type ModelDetails = { development: Metrics | null; retrospective: Metrics | null;
+  events: {id: number; created_at: string; action: string; actor: string; reason: string}[] };
+const actions = {publish:'Bật mô hình', disable:'Tắt mô hình', backup:'Sao lưu', restore:'Khôi phục bản sao'};
+const eventLabels: Record<string,string> = {PUBLISH:'Bật', SUPERSEDED:'Thay bằng bản khác', DISABLE:'Tắt',
+  BACKUP:'Sao lưu', RESTORE:'Khôi phục', ROLLED_BACK:'Quay về bản trước'};
 type Schedule = { enabled: boolean; mode?: string; interval_minutes: number };
 
 export function LocalAiPanel() {
   const cache = useQueryClient();
   const [selected, select] = useState('');
-  const [publish, setPublish] = useState<Model | null>(null);
+  const [model, setModel] = useState<Model | null>(null);
+  const [action, setAction] = useState<keyof typeof actions | null>(null);
   const [reason, setReason] = useState('');
   const [approval, setApproval] = useState('');
   const jobs = useQuery({queryKey: ['local-ai','jobs'], queryFn: () => getJson<Job[]>(API_BASE, base+'/jobs'), refetchInterval: 5000});
@@ -23,11 +31,14 @@ export function LocalAiPanel() {
   const job = useQuery({queryKey: ['local-ai','job',selected], enabled: !!selected, queryFn: () => getJson<Job>(API_BASE, base+'/jobs/'+selected),
     refetchInterval: q => ['QUEUED','RUNNING'].includes(q.state.data?.status ?? '') ? 3000 : false});
   const refresh = () => cache.invalidateQueries({queryKey:['local-ai']});
+  const current = models.data?.find(m => m.id === model?.id) ?? model;
+  const details = useQuery({queryKey:['local-ai','model',model?.id], enabled:!!model,
+    queryFn:() => getJson<ModelDetails>(API_BASE, base+'/models/'+model!.id+'/details')});
   const train = useMutation({mutationFn: () => postJson<{job_id:string}>(API_BASE,base+'/pipeline',{reason:reason.trim()}),
     onSuccess: data => { select(data.job_id); setReason(''); void refresh(); }});
   const toggle = useMutation({mutationFn: (enabled:boolean) => putJson<Schedule>(API_BASE,base+'/auto',{enabled}), onSuccess: refresh});
-  const release = useMutation({mutationFn: (model:Model) => postJson(API_BASE,base+'/models/'+model.id+'/publish',{reason:approval.trim()}),
-    onSuccess: () => { setPublish(null); setApproval(''); void refresh(); }});
+  const change = useMutation({mutationFn: () => postJson(API_BASE,base+'/models/'+model!.id+'/'+action,{reason:approval.trim()}),
+    onSuccess: async () => { setAction(null); setApproval(''); await refresh(); }});
   return <>
     <Panel title="Huấn luyện Local AI">
       <QueryState query={schedule}>{schedule.data && <div className="toolbar">
@@ -47,17 +58,37 @@ export function LocalAiPanel() {
           <td>{j.trigger === 'AUTO' ? 'Tự động':'Thủ công'}</td><td><Badge tone={statusTone(j.status)}>{statusLabels[j.status] ?? j.status}</Badge></td><td>{dateTime(j.created_at)}</td></tr>)}</tbody>
       </PaginatedTable></div></QueryState></Panel>
     <Panel title="Phiên bản mô hình"><QueryState query={models} empty="Chưa có mô hình."><div className="table-scroll"><PaginatedTable>
-      <thead><tr><th>Mô hình</th><th>Kỳ</th><th>Trạng thái</th><th>Tạo lúc</th><th></th></tr></thead><tbody>{models.data?.map(m => <tr key={m.id}><td>{m.method}<small>{m.id}</small></td>
-        <td>{m.frequency === 'quarter' ? 'Quý':'Tháng'}</td><td><Badge tone={m.status === 'ACTIVE' ? 'green':'neutral'}>{{TRAINED:'Đã train',ACTIVE:'Đang phục vụ',SUPERSEDED:'Đã thay thế',ROLLED_BACK:'Đã thu hồi'}[m.status] ?? m.status}</Badge></td>
-        <td>{dateTime(m.created_at)}</td><td>{m.status === 'TRAINED' && <button className="text-button" onClick={() => {setApproval('');setPublish(m);}}>Phát hành</button>}</td></tr>)}</tbody>
+      <thead><tr><th>Mô hình</th><th>Kỳ</th><th>Trạng thái</th><th>Tạo lúc</th><th>Bản sao</th></tr></thead><tbody>{models.data?.map(m => <tr key={m.id}>
+        <td><button className="text-button" onClick={() => {setModel(m); setAction(null); setApproval(''); change.reset();}}>{m.method}</button><small>{m.id}</small></td>
+        <td>{m.frequency === 'quarter' ? 'Quý':'Tháng'}</td><td><Badge tone={m.status === 'ACTIVE' ? 'green':'neutral'}>{{TRAINED:'Đã train',ACTIVE:'Đang phục vụ',DISABLED:'Đã tắt',SUPERSEDED:'Đã thay thế',ROLLED_BACK:'Đã thu hồi'}[m.status] ?? m.status}</Badge></td>
+        <td>{dateTime(m.created_at)}</td><td>{m.backed_up ? 'Đã sao lưu':'—'}</td></tr>)}</tbody>
     </PaginatedTable></div></QueryState></Panel>
     {selected && <Drawer title="Chi tiết lượt chạy Local AI" subtitle={selected} onClose={() => select('')}><QueryState query={job}>
       <p>{job.data?.reason}</p>{job.data?.error && <p role="alert">{job.data.error}</p>}<h3>Nhật ký</h3><pre>{job.data?.log || 'Đang chờ nhật ký.'}</pre>
       {job.data?.result != null && <details><summary>Kết quả</summary><pre>{JSON.stringify(job.data.result,null,2)}</pre></details>}</QueryState></Drawer>}
-    {publish && <Drawer title="Phát hành mô hình" subtitle={publish.method+' · '+publish.id} onClose={() => setPublish(null)}>
-      <p>Phiên bản này sẽ phục vụ bảng xếp hạng theo {publish.frequency === 'quarter' ? 'quý':'tháng'}.</p>
-      <label>Lý do phát hành<input value={approval} maxLength={300} onChange={e => setApproval(e.target.value)}/></label>
-      <button className="primary-button" disabled={approval.trim().length < 5 || release.isPending} onClick={() => release.mutate(publish)}>Xác nhận phát hành</button>
-      {release.error && <p role="alert">{release.error.message}</p>}</Drawer>}
+    {current && <Drawer title={current.method} subtitle={current.id} onClose={() => {if (!change.isPending) setModel(null);}}>
+      <p>{current.frequency === 'quarter' ? 'Quý':'Tháng'} · Dữ liệu đến {current.artifact?.fit_cutoff ?? '—'} · {current.artifact?.fit_rows ?? '—'} dòng huấn luyện</p>
+      <div className="toolbar">{(Object.keys(actions) as (keyof typeof actions)[]).filter(key => {
+        if (key === 'restore') return current.backed_up && current.status !== 'ACTIVE';
+        if (key === 'disable') return current.status === 'ACTIVE';
+        return key !== 'publish' || current.status !== 'ACTIVE';
+      }).map(key => <button className="light-button" key={key} disabled={change.isPending}
+        onClick={() => {setAction(key); setApproval(''); change.reset();}}>{actions[key]}</button>)}</div>
+      {action && <form className="ledger-filters" onSubmit={e => {e.preventDefault(); if (!change.isPending && approval.trim().length >= 5) change.mutate();}}>
+        <label>Lý do thao tác<input value={approval} minLength={5} maxLength={300} required onChange={e => setApproval(e.target.value)}/></label>
+        <button className="primary-button" disabled={approval.trim().length < 5 || change.isPending}>Xác nhận {actions[action].toLowerCase()}</button>
+        {action === 'disable' && <p>Bảng xếp hạng kỳ này sẽ ngừng phục vụ cho đến khi bật một mô hình.</p>}
+        {action === 'publish' && <p>Phiên bản này sẽ thay phiên bản đang phục vụ cùng kỳ.</p>}
+      </form>}
+      {change.error && <p role="alert">{change.error.message}</p>}
+      <QueryState query={details}>{details.data && <>
+        <h3>Kết quả đánh giá</h3><table><thead><tr><th>Tập đánh giá</th><th>AUC</th><th>Rank IC</th></tr></thead><tbody>
+          {(['development','retrospective'] as const).map(k => <tr key={k}><td>{k === 'development' ? 'Phát triển':'Hồi cứu'}</td>
+            <td>{details.data?.[k]?.origin_auc?.toFixed(3) ?? '—'}</td><td>{details.data?.[k]?.rank_ic?.toFixed(3) ?? '—'}</td></tr>)}
+        </tbody></table>
+        <h3>Lịch sử mô hình</h3>{details.data.events.length === 0 ? <p>Chưa có thao tác.</p> :
+          <div className="table-scroll"><PaginatedTable><thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Người thực hiện</th><th>Lý do</th></tr></thead>
+          <tbody>{details.data.events.map(e => <tr key={e.id}><td>{dateTime(e.created_at)}</td><td>{eventLabels[e.action] ?? e.action}</td><td>{e.actor}</td><td>{e.reason}</td></tr>)}</tbody></PaginatedTable></div>}
+      </>}</QueryState></Drawer>}
   </>;
 }

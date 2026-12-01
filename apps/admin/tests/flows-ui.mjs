@@ -14,11 +14,24 @@ const queue={id:id(2),action:'RUN_JOB',status:'QUEUED',reason:'Queued fixture',r
 const pendingVersion={id:id(11),version_code:'TEST-VERSION',status:'PENDING_REVIEW',notes:'Giá đóng cửa nguồn mới lệch dữ liệu hiện tại'};
 const commands=new Map([[queue.id,queue]]);const writes=[],errors=[];let count=20,promoted=false,newPrompt=null;const notes=[];
 const forecastRun=id(60);let previewEligible=false;
+const model = {id:'af0123456789abcd', method:'Baseline A', frequency:'month', status:'TRAINED', backed_up:false};
+const modelEvents=[];
 const runSummary={id:forecastRun,taskCode:"FINANCIAL_SCENARIOS",status:"FAILED",symbol:"FPT",modelName:"fixture-model",attemptCount:1,errorMessage:"PROVIDER_RATE_LIMIT",createdAt:"2026-10-16T00:00:00Z"};
 const original={id:id(3),task_code:'NEWS_SUMMARY',version:'v1',enabled:true,system_prompt:'Real-shaped fixture instructions',request_schema:{type:'object'},response_schema:{required:['evidence']}};
 page.on('pageerror',e=>errors.push(e.message));
 await page.route('**/api/**',async route=>{const request=route.request(),url=new URL(request.url()),path=url.pathname,method=request.method();const reply=(body,status=200)=>route.fulfill({status,json:body,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,OPTIONS'}});
   if(method==='OPTIONS')return reply({});
+  if(path==='/api/admin/local-ai/models')return reply([model]);
+  if(path==='/api/admin/local-ai/auto')return reply({enabled:false,interval_minutes:5});
+  if(path===`/api/admin/local-ai/models/${model.id}/details`)return reply({development:{origin_auc:0.62},retrospective:null,events:modelEvents});
+  if(method==='POST' && path.startsWith(`/api/admin/local-ai/models/${model.id}/`)){
+    const action=path.split('/').pop().toUpperCase();
+    if(action==='BACKUP')model.backed_up=true;
+    if(action==='PUBLISH')model.status='ACTIVE';
+    if(action==='DISABLE')model.status='DISABLED';
+    modelEvents.unshift({id:modelEvents.length+1,action,actor:'fixture-admin',reason:request.postDataJSON().reason,created_at:'2026-12-01T01:00:00Z'});
+    return reply(model);
+  }
   if(path==='/api/auth/login')return reply({accessToken:'fixture.jwt.admin',tokenType:'Bearer'});
   if(method!=='GET'){
     const body=request.postDataJSON();writes.push({path,method,body});
@@ -93,6 +106,20 @@ async function assertPageControls(scope, view) {
 try{
   await page.goto(`http://127.0.0.1:${server.address().port}`);await page.getByLabel('Tên đăng nhập').fill('fixture-admin');await page.getByLabel('Mật khẩu').fill('fixture-password');await button('Đăng nhập').click();
   await page.getByText('1 tác vụ đang chờ',{exact:true}).waitFor();
+  await button('Vận hành AI').click();
+  await button('Local AI').click();
+  await button(model.method).click();
+  await page.getByText('0.620',{exact:true}).waitFor();
+  for(const action of ['Sao lưu','Bật mô hình','Tắt mô hình','Khôi phục bản sao']){
+    await button(action).click();
+    const reason='Kiểm tra '+action.toLowerCase();
+    await page.getByLabel('Lý do thao tác').fill(reason);
+    await button('Xác nhận '+action.toLowerCase()).click();
+    await page.getByText(reason,{exact:true}).waitFor();
+  }
+  assert.equal(model.status,'DISABLED');
+  await page.keyboard.press('Escape');
+  await button('Tổng quan').click();
   const navigation = page.getByRole('navigation', {name:'Điều hướng quản trị'});
   const main = page.getByRole('main');
   for (const width of [1440, 390]) {
