@@ -16,11 +16,17 @@ const commands=new Map([[queue.id,queue]]);const writes=[],errors=[];let count=2
 const forecastRun=id(60);let previewEligible=false;
 const model = {id:'af0123456789abcd', experiment_id:'ab0123456789abcd', method:'Baseline A', frequency:'month', status:'TRAINED', backed_up:false};
 const modelEvents=[];
+let researchVisible=false;
 const runSummary={id:forecastRun,taskCode:"FINANCIAL_SCENARIOS",status:"FAILED",symbol:"FPT",modelName:"fixture-model",attemptCount:1,errorMessage:"PROVIDER_RATE_LIMIT",createdAt:"2026-10-16T00:00:00Z"};
 const original={id:id(3),task_code:'NEWS_SUMMARY',version:'v1',enabled:true,system_prompt:'Real-shaped fixture instructions',request_schema:{type:'object'},response_schema:{required:['evidence']}};
 page.on('pageerror',e=>errors.push(e.message));
 await page.route('**/api/**',async route=>{const request=route.request(),url=new URL(request.url()),path=url.pathname,method=request.method();const reply=(body,status=200)=>route.fulfill({status,json:body,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,OPTIONS'}});
   if(method==='OPTIONS')return reply({});
+  if(path.endsWith('/prediction/FPT/visibility')){
+    if(method==='PUT')researchVisible=request.postDataJSON().visible;
+    return reply({visible:researchVisible});
+  }
+  if(path.endsWith('/prediction/FPT'))return reply({results:[]});
   if(path==='/api/admin/local-ai/market-suite')return reply([{id:'market-v2-20261023',active:false,cutoff:'2026-09-30',snapshot_time:'2026-10-23',tasks:['return_h1'],backed_up:false}]);
   if(path==='/api/admin/local-ai/market-suite/market-v2-20261023/events')return reply([]);
   if(path==='/api/admin/local-ai/market-suite/market-v2-20261023/tasks/return_h1')return reply({summary:{selection:{selected:'MEDIAN'},development:{},retrospective:{},origins:10,matured:8,latest_rows:2},plan:{},contract:{},selection_time:{},folds:[{rows:8}]});
@@ -114,6 +120,11 @@ try{
   await button('Vận hành AI').click();
   await button('Local AI').click();
   assert.equal(await button('Phân tích tin').count(),0);
+  await button('Chạy thử trên snapshot').click();
+  await button('Hiện dự báo nghiên cứu trên trang user').click();
+  await button('Ẩn dự báo khỏi trang user').click();
+  await button('Hiện dự báo nghiên cứu trên trang user').waitFor();
+  assert.equal(researchVisible,false);
   await button('Tỷ suất sinh lời').click();
   await page.getByText('Các lượt khớp mô hình (1)',{exact:true}).waitFor();
   await page.keyboard.press('Escape');

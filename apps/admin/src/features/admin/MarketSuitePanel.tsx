@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { API_BASE, getJson, postJson } from '../../shared/api/client';
+import { API_BASE, getJson, postJson, putJson } from '../../shared/api/client';
 import { Badge, Drawer, Panel, QueryState } from '../../shared/components/Ui';
 import { ApiResult, Records, type Row } from './Records';
 
@@ -13,11 +13,33 @@ const names: Record<string,string> = {return_h1:'Tỷ suất sinh lời',drawdow
 const taskName = (task:string) => names[task] ?? ('Xu hướng · '+task.split('_')[1]?.toUpperCase());
 const actions = {publish:'Bật gói nghiên cứu',disable:'Tắt gói',backup:'Sao lưu',restore:'Khôi phục'};
 
+function ForecastVisibility({ url, ticker }: { url: string; ticker: string }) {
+  const cache = useQueryClient();
+  const endpoint = url + '/prediction/' + ticker + '/visibility';
+  const key = ['local-ai','forecast-visibility',url,ticker];
+  const state = useQuery({queryKey:key, queryFn:()=>getJson<{visible:boolean}>(API_BASE,endpoint)});
+  const update = useMutation({
+    mutationFn:(visible:boolean)=>putJson<{visible:boolean}>(API_BASE,endpoint,{visible}),
+    onSuccess:result=>cache.setQueryData(key,result),
+    onSettled:()=>cache.invalidateQueries({queryKey:key}),
+  });
+  return <section aria-label="Hiển thị dự báo trên trang user">
+    <h3>Dự báo nghiên cứu của {ticker} trên trang user</h3>
+    <QueryState query={state}>{state.data && <div className="toolbar">
+      <Badge tone={state.data.visible?'green':'neutral'}>{state.data.visible?'Đang hiển thị':'Đang ẩn'}</Badge>
+      <button className="light-button" disabled={update.isPending} onClick={()=>update.mutate(!state.data.visible)}>
+        {state.data.visible?'Ẩn dự báo khỏi trang user':'Hiện dự báo nghiên cứu trên trang user'}
+      </button></div>}</QueryState>
+    {update.error && <p role="alert">{update.error.message}</p>}
+  </section>;
+}
+
 export function MarketSuitePanel() {
   const cache = useQueryClient();
   const [version, setVersion] = useState('');
   const [task, setTask] = useState('');
   const [ticker, setTicker] = useState('FPT');
+  const [target, setTarget] = useState('');
   const [action, setAction] = useState<keyof typeof actions | ''>('');
   const [reason, setReason] = useState('');
   const versions = useQuery({queryKey:['local-ai','market-suite'],queryFn:()=>getJson<Version[]>(API_BASE,base),refetchInterval:15000});
@@ -32,15 +54,16 @@ export function MarketSuitePanel() {
     onSuccess:()=>{setReason(''); setAction(''); void cache.invalidateQueries({queryKey:['local-ai']});}});
   return <Panel title="Gói dự báo thị trường"><QueryState query={versions}>{item && <>
     <div className="ledger-filters"><label>Phiên bản<select value={item.id} onChange={e=>{
-      setVersion(e.target.value);setTask('');setAction('');setReason('');prediction.reset();operate.reset();
+      setVersion(e.target.value);setTarget('');setTask('');setAction('');setReason('');prediction.reset();operate.reset();
     }}>{versions.data?.map(v=><option key={v.id} value={v.id}>{v.id} · {v.cutoff}</option>)}</select></label>
     <div><Badge tone={item.active?'green':'neutral'}>{item.active?'Đang sử dụng':'Chưa bật'}</Badge></div></div>
     <p>Ngày chốt {item.cutoff} · Snapshot {item.snapshot_time} · {item.tasks.length} tác vụ nghiên cứu</p>
     <div className="toolbar">{item.tasks.map(t=><button className="light-button" key={t} onClick={()=>setTask(t)}>{taskName(t)}</button>)}</div>
-    <form className="ledger-filters" onSubmit={e=>{e.preventDefault();prediction.mutate();}}>
+    <form className="ledger-filters" onSubmit={e=>{e.preventDefault();setVersion(item.id);setTarget(ticker);prediction.mutate();}}>
       <label>Mã chứng khoán<input required pattern="[A-Z0-9]{2,12}" value={ticker}
-        onChange={e=>{setTicker(e.target.value.toUpperCase());prediction.reset();}}/></label>
+        onChange={e=>{setTicker(e.target.value.toUpperCase());setTarget('');prediction.reset();}}/></label>
       <button className="light-button" disabled={prediction.isPending}>Chạy thử trên snapshot</button></form>
+    {target && <ForecastVisibility key={url+'/'+target} url={url} ticker={target}/>}
     {prediction.error && <p role="alert">{prediction.error.message}</p>}
     {prediction.data && <details open><summary>Kết quả dự báo</summary><ApiResult value={prediction.data}/></details>}
     <div className="toolbar">{(Object.keys(actions) as (keyof typeof actions)[]).filter(a=>

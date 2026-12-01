@@ -1,0 +1,53 @@
+import { useQuery } from '@tanstack/react-query';
+import { Activity } from 'lucide-react';
+import { useState } from 'react';
+import { apiPage } from '../shared/api';
+import { date } from '../shared/format';
+import { Pagination, QueryState } from '../shared/ui';
+
+type Metric = { task: string; period: string; direction?: 'UP' | 'NOT_UP'; score?: string;
+  fraction?: string; p10?: string; p50?: string; p90?: string };
+type Forecast = { cutoff: string; issuedAt: string; metrics: Metric[] };
+
+const labels: Record<string, string> = {
+  direction_h1: 'Xu hướng sau 1 quý', direction_h2: 'Xu hướng sau 2 quý',
+  direction_h3: 'Xu hướng sau 3 quý', direction_h4: 'Xu hướng sau 4 quý',
+  ensemble_h1: 'Xu hướng tổng hợp', return_h1: 'Tỷ suất sinh lời', volatility_h1: 'Biến động quy năm',
+  drawdown_h1: 'Mức sụt giảm tối đa', quantile_h1: 'Phân vị lợi suất',
+};
+const percent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 2 });
+const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
+const timestamp = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' });
+function value(metric: Metric) {
+  if (metric.direction) return (metric.direction === 'UP' ? 'Tăng' : 'Không tăng') + ' · Điểm ' + number.format(Number(metric.score));
+  if (metric.task === 'quantile_h1') return [metric.p10, metric.p50, metric.p90].map((v, i) =>
+    ['P10', 'P50', 'P90'][i] + ' ' + percent.format(Number(v))).join(' · ');
+  return percent.format(Number(metric.fraction));
+}
+
+export function LocalForecastPanel({ symbol, exchange }: { symbol: string; exchange: string }) {
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState(10);
+  const query = useQuery({ queryKey: ['local-forecasts', symbol, exchange, page, size],
+    queryFn: ({ signal }) => apiPage<Forecast>('localForecasts', [symbol], { exchange, page, size }, signal),
+    refetchInterval: 60_000 });
+  const data = query.data;
+  return <section className="panel" aria-labelledby="local-forecast-title">
+    <div className="panel-heading"><h2 id="local-forecast-title"><Activity size={16} aria-hidden="true" /> Local AI</h2>
+      <label>Số bản mỗi trang <select value={size} onChange={e => { setSize(Number(e.target.value)); setPage(0); }}>
+        {[10,50,100,500].map(n => <option key={n}>{n}</option>)}</select></label></div>
+    <QueryState loading={query.isPending} error={query.error} retry={query.refetch}>
+      {data?.items.length ? <ul className="scenario-list">{data.items.map(row =>
+        <li key={row.cutoff + '/' + row.issuedAt}><details className="local-ai-result"><summary>
+          <strong>Dữ liệu đến {date(row.cutoff)}</strong> <span className="fact-kind-tag">Nghiên cứu</span>
+          <span className="muted">Lập lúc {timestamp.format(new Date(row.issuedAt))} · {row.metrics.length} chỉ tiêu</span>
+          {row.metrics.filter(m => m.task === 'return_h1').map(m =>
+            <span key={m.task}>Lợi suất {m.period} · <strong>{value(m)}</strong></span>)}
+        </summary><div className="table-scroll"><table><thead><tr><th>Chỉ tiêu</th><th>Kỳ dự báo</th><th>Kết quả</th></tr></thead>
+          <tbody>{row.metrics.map(m => <tr key={m.task}><td>{labels[m.task]}</td>
+            <td>{m.period.replace(/^(\d{4})Q(\d)$/, 'Q$2/$1')}</td><td>{value(m)}</td></tr>)}</tbody></table></div>
+        </details></li>)}</ul> : <div className="state"><strong>Chưa có dự báo Local AI được hiển thị cho {symbol}</strong></div>}
+    </QueryState>
+    {data && (page > 0 || data.hasNext) && <Pagination page={page} total={data.total} hasNext={data.hasNext} onChange={setPage} />}
+  </section>;
+}

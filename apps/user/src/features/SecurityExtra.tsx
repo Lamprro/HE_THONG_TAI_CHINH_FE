@@ -4,6 +4,7 @@ import { Bot } from 'lucide-react';
 import { apiData, apiPage, type Row } from '../shared/api';
 import { compactVolume, date, decimal, text, tradingToday } from '../shared/format';
 import { FinancialScenarioCard } from './FinancialScenarioCard';
+import { LocalForecastPanel } from './LocalForecastPanel';
 import { Note, Pagination, QueryState } from '../shared/ui';
 
 type Foreign = { id: string; tradingDate: string; buyVolume: string | null; sellVolume: string | null; volumeUnit: string; sourceCode: string };
@@ -34,7 +35,7 @@ export function AiPanel({ symbol, exchange }: { symbol: string; exchange: string
   const rows = [...(forecasts.data?.data ?? [])].sort((a, b) =>
     text(b.asOfDate, '').localeCompare(text(a.asOfDate, '')),
   );
-  return <section className="panel" aria-labelledby="financial-scenarios-title">
+  return <><section className="panel" aria-labelledby="financial-scenarios-title">
     <div className="panel-heading">
       <h2 id="financial-scenarios-title"><Bot size={16} aria-hidden="true" /> Kịch bản tài chính AI (LLM)</h2>
     </div>
@@ -46,7 +47,7 @@ export function AiPanel({ symbol, exchange }: { symbol: string; exchange: string
       </ul> : <div className="state"><strong>Chưa có kịch bản đủ điều kiện công bố</strong></div>}
     </QueryState>
     <Note>Các kịch bản mang tính tham khảo. Giá trong kịch bản chưa được hiệu chỉnh thành giá mục tiêu.</Note>
-  </section>;
+  </section><LocalForecastPanel key={exchange + '/' + symbol} symbol={symbol} exchange={exchange} /></>;
 }
 
 type Reference = { id: string; observedAt: string; sourceEffectiveAt: string | null; industryName: string | null; outstandingShares: string | null; currentVenueListingDate: string | null; delistedDate: string | null; listingStatus: string | null; sourceCode: string };

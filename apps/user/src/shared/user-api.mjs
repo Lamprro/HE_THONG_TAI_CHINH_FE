@@ -17,6 +17,7 @@ export const userOperations = Object.freeze({
   financials: '/securities/{symbol}/financials', screener: '/market/screener', compare: '/securities/compare',
   foreignTrades: '/securities/{symbol}/foreign-trades', referenceObservations: '/securities/{symbol}/reference-observations',
   analysisAvailability: '/analysis/availability', overview: '/securities/{symbol}/overview',
+  localForecasts: '/securities/{symbol}/local-ai-forecasts',
   contract: '/openapi.json',
 });
 
