@@ -7,6 +7,7 @@ import { compactVnd, date, decimal, fixed, int, signed } from '../shared/format'
 import { isTradingTime, sessionLabel } from '../shared/live-parse';
 import { liveEnabled, liveSources, useBasket, useCandles, useLiveIndices, useLiveQuotes, type Basket, type LiveIndex, type LiveQuote } from '../shared/live';
 import { Follow, Note, Pagination, QueryState, securityLink, useTitle, useWatchlist } from '../shared/ui';
+import { useUserAuth } from '../shared/auth';
 import { PriceBoard, type BoardRow } from './PriceBoard';
 
 export function useMarket(exchange = '') {
@@ -110,15 +111,30 @@ function WatchlistTools() {
 }
 
 export function WatchlistPage() {
-  const { saved } = useWatchlist();
+  const { saved, mode, ttlDays } = useWatchlist();
+  const { user, openAuth } = useUserAuth();
   const quotes = useLiveQuotes(saved.map(row => row.symbol));
   const rows: BoardRow[] = saved.map(row => ({ symbol: row.symbol, exchange: row.exchange, companyName: row.companyName }));
   return <>
-    <div className="page-heading"><div><p className="eyebrow">KHÔNG GIAN CÁ NHÂN</p><h1>Danh sách theo dõi</h1><p>Các mã bạn đã lưu trên trình duyệt này, giá cập nhật trực tiếp.</p></div><button disabled={quotes.isFetching || !saved.length} onClick={() => quotes.refetch()}><RefreshCw size={15} />Cập nhật</button></div>
+    <div className="page-heading">
+      <div>
+        <p className="eyebrow">KHÔNG GIAN CÁ NHÂN</p>
+        <h1>Danh sách theo dõi</h1>
+        <p>{mode === 'ACCOUNT' && user
+          ? `Đã đồng bộ vào tài khoản ${user.username} (lưu vĩnh viễn trên máy chủ).`
+          : `Đang lưu tạm trên máy chủ qua session cookie (${ttlDays ?? 7} ngày). Đăng nhập để lưu vĩnh viễn.`}</p>
+      </div>
+      <div className="toolbar">
+        {!user && <button type="button" className="primary" onClick={() => openAuth('login')}>Đăng nhập / Lưu vĩnh viễn</button>}
+        <button disabled={quotes.isFetching || !saved.length} onClick={() => quotes.refetch()}><RefreshCw size={15} />Cập nhật</button>
+      </div>
+    </div>
     <section className="panel"><div className="panel-heading"><div><h2>{saved.length} mã đang theo dõi</h2><span className="muted">Nguồn {liveSources.board} · nghìn VND</span></div><WatchlistTools /></div>
       {quotes.error && <p className="inline-alert" role="alert">{quotes.error.message}</p>}
       {saved.length ? <PriceBoard rows={rows} quotes={quotes.data} /> : <div className="state"><strong>Chưa có mã nào</strong><span>Bấm ngôi sao cạnh mã cổ phiếu để thêm vào danh sách.</span><a href="#/securities">Khám phá cổ phiếu</a></div>}
-      <Note>Danh sách lưu trong localStorage của trình duyệt (tối đa 100 mã); dùng Xuất/Nhập file để chuyển sang máy khác. Backend chưa có hợp đồng watchlist tài khoản.</Note>
+      <Note>{mode === 'ACCOUNT'
+        ? 'Danh sách được lưu vĩnh viễn theo tài khoản trên cơ sở dữ liệu máy chủ (tối đa 100 mã).'
+        : `Chế độ khách: danh sách được lưu phía máy chủ bằng session cookie trong ${ttlDays ?? 7} ngày (tối đa 100 mã). Khi đăng nhập hoặc đăng ký, các mã hiện có sẽ tự động gộp vào tài khoản.`}</Note>
     </section>
   </>;
 }
