@@ -14,7 +14,7 @@ const queue={id:id(2),action:'RUN_JOB',status:'QUEUED',reason:'Queued fixture',r
 const pendingVersion={id:id(11),version_code:'TEST-VERSION',status:'PENDING_REVIEW',notes:'Giá đóng cửa nguồn mới lệch dữ liệu hiện tại'};
 const commands=new Map([[queue.id,queue]]);const writes=[],errors=[];let count=20,promoted=false,newPrompt=null;const notes=[];
 const forecastRun=id(60);let previewEligible=false;
-const model = {id:'af0123456789abcd', method:'Baseline A', frequency:'month', status:'TRAINED', backed_up:false};
+const model = {id:'af0123456789abcd', experiment_id:'ab0123456789abcd', method:'Baseline A', frequency:'month', status:'TRAINED', backed_up:false};
 const modelEvents=[];
 const runSummary={id:forecastRun,taskCode:"FINANCIAL_SCENARIOS",status:"FAILED",symbol:"FPT",modelName:"fixture-model",attemptCount:1,errorMessage:"PROVIDER_RATE_LIMIT",createdAt:"2026-10-16T00:00:00Z"};
 const original={id:id(3),task_code:'NEWS_SUMMARY',version:'v1',enabled:true,system_prompt:'Real-shaped fixture instructions',request_schema:{type:'object'},response_schema:{required:['evidence']}};
@@ -22,6 +22,8 @@ page.on('pageerror',e=>errors.push(e.message));
 await page.route('**/api/**',async route=>{const request=route.request(),url=new URL(request.url()),path=url.pathname,method=request.method();const reply=(body,status=200)=>route.fulfill({status,json:body,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,OPTIONS'}});
   if(method==='OPTIONS')return reply({});
   if(path==='/api/admin/local-ai/models')return reply([model]);
+  if(path==='/api/admin/local-ai/options')return reply({pipeline:[{name:'V2-month',frequency:'month'}]});
+  if(path.endsWith('/experiments/'+model.experiment_id))return reply({status:'COMPLETE_RESEARCH',config:{},dataset_summary:{rows:100},folds:[{cutoff:'2024-06-30',rows:80}],grid_results:{},result:{selected:'Baseline A'}});
   if(path==='/api/admin/local-ai/auto')return reply({enabled:false,interval_minutes:5});
   if(path===`/api/admin/local-ai/models/${model.id}/details`)return reply({development:{origin_auc:0.62},retrospective:null,events:modelEvents});
   if(method==='POST' && path.startsWith(`/api/admin/local-ai/models/${model.id}/`)){
@@ -108,8 +110,12 @@ try{
   await page.getByText('1 tác vụ đang chờ',{exact:true}).waitFor();
   await button('Vận hành AI').click();
   await button('Local AI').click();
+  assert.equal(await button('Phân tích tin').count(),0);
   await button(model.method).click();
   await page.getByText('0.620',{exact:true}).waitFor();
+  await page.getByText('Chi tiết huấn luyện',{exact:true}).click();
+  await page.getByText('Các lần chia tập (1)',{exact:true}).click();
+  await page.getByText('2024-06-30',{exact:true}).first().waitFor();
   for(const action of ['Sao lưu','Bật mô hình','Tắt mô hình','Khôi phục bản sao']){
     await button(action).click();
     const reason='Kiểm tra '+action.toLowerCase();

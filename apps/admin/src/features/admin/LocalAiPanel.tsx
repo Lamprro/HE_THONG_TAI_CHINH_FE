@@ -5,10 +5,11 @@ import { PaginatedTable } from '../../shared/components/Pagination';
 import { Badge, Drawer, Panel, QueryState } from '../../shared/components/Ui';
 import { dateTime } from '../../shared/utils/format';
 import { statusLabels, statusTone } from './dataViews';
+import { ApiResult, Records, type Row } from './Records';
 
 const base = '/api/admin/local-ai';
 type Job = { id: string; kind: string; status: string; trigger: string; created_at: string; reason: string; log?: string; error?: string; result?: unknown };
-type Model = { id: string; method: string; frequency: string; status: string; created_at: string; backed_up?: boolean;
+type Model = { id: string; experiment_id?: string; method: string; frequency: string; status: string; created_at: string; backed_up?: boolean;
   artifact?: {fit_rows?: number; fit_cutoff?: string} };
 type Metrics = { origin_auc?: number | null; rank_ic?: number | null };
 type ModelDetails = { development: Metrics | null; retrospective: Metrics | null;
@@ -20,6 +21,7 @@ type Schedule = { enabled: boolean; mode?: string; interval_minutes: number };
 
 export function LocalAiPanel() {
   const cache = useQueryClient();
+  const options = useQuery({queryKey:['local-ai','options'],queryFn:()=>getJson<{pipeline:Row[]}>(API_BASE,base+'/options')});
   const [selected, select] = useState('');
   const [model, setModel] = useState<Model | null>(null);
   const [action, setAction] = useState<keyof typeof actions | null>(null);
@@ -41,6 +43,8 @@ export function LocalAiPanel() {
     onSuccess: async () => { setAction(null); setApproval(''); await refresh(); }});
   return <>
     <Panel title="Huấn luyện Local AI">
+      <details><summary>Cấu hình pipeline hiện tại</summary><QueryState query={options}>
+        <Records rows={options.data?.pipeline ?? []}/></QueryState></details>
       <QueryState query={schedule}>{schedule.data && <div className="toolbar">
         <Badge tone={schedule.data.enabled ? 'green':'neutral'}>{schedule.data.enabled ? 'Tự train đang bật':'Tự train đang tắt'}</Badge>
         <span>{schedule.data.mode === 'monthly' ? 'Theo tháng' : 'Sau lô giá, chỉ số hoặc BCTC đã ghi'} · Kiểm tra mỗi {schedule.data.interval_minutes} phút</span>
@@ -65,8 +69,11 @@ export function LocalAiPanel() {
     </PaginatedTable></div></QueryState></Panel>
     {selected && <Drawer title="Chi tiết lượt chạy Local AI" subtitle={selected} onClose={() => select('')}><QueryState query={job}>
       <p>{job.data?.reason}</p>{job.data?.error && <p role="alert">{job.data.error}</p>}<h3>Nhật ký</h3><pre>{job.data?.log || 'Đang chờ nhật ký.'}</pre>
-      {job.data?.result != null && <details><summary>Kết quả</summary><pre>{JSON.stringify(job.data.result,null,2)}</pre></details>}</QueryState></Drawer>}
+      {((job.data?.result as {runs?:{name:string; experiment_id:string}[]})?.runs ?? []).map(run =>
+        <TrainingReport key={run.experiment_id} id={run.experiment_id} title={run.name}/>)}
+      {job.data?.result != null && <details><summary>Kết quả gốc</summary><ApiResult value={job.data.result}/></details>}</QueryState></Drawer>}
     {current && <Drawer title={current.method} subtitle={current.id} onClose={() => {if (!change.isPending) setModel(null);}}>
+      {current.experiment_id && <TrainingReport id={current.experiment_id} title="Chi tiết huấn luyện"/>}
       <p>{current.frequency === 'quarter' ? 'Quý':'Tháng'} · Dữ liệu đến {current.artifact?.fit_cutoff ?? '—'} · {current.artifact?.fit_rows ?? '—'} dòng huấn luyện</p>
       <div className="toolbar">{(Object.keys(actions) as (keyof typeof actions)[]).filter(key => {
         if (key === 'restore') return current.backed_up && current.status !== 'ACTIVE';
@@ -91,4 +98,34 @@ export function LocalAiPanel() {
           <tbody>{details.data.events.map(e => <tr key={e.id}><td>{dateTime(e.created_at)}</td><td>{eventLabels[e.action] ?? e.action}</td><td>{e.actor}</td><td>{e.reason}</td></tr>)}</tbody></PaginatedTable></div>}
       </>}</QueryState></Drawer>}
   </>;
+}
+
+type Experiment = {status:string; config:Row; dataset_summary:Row; folds:Row[]; grid_results:Record<string,Row[]>;
+  result?: {development?:Record<string,Row>; retrospective?:Record<string,Row>; selected?:string;
+    baseline?:string; challenger?:string; gate?:Row; params?:Row; features?:string[]}};
+
+function TrainingReport({id,title}:{id:string; title:string}) {
+  const [open,setOpen] = useState(false);
+  const report = useQuery({queryKey:['local-ai','experiment',id], enabled:open,
+    queryFn:()=>getJson<Experiment>(API_BASE,base+'/experiments/'+id)});
+  const data = report.data;
+  const result = data?.result;
+  return <details onToggle={event=>setOpen(event.currentTarget.open)}><summary>{title}</summary>
+    {open && <QueryState query={report}>{data && <>
+      <p>{data.status} · Phương pháp được chọn: {result?.selected ?? '—'}</p>
+      <details><summary>Dữ liệu đầu vào và đặc trưng</summary><ApiResult value={data.dataset_summary}/>
+        <p>{result?.features?.join(', ')}</p></details>
+      <details><summary>Cấu hình và quy tắc chia tập</summary><ApiResult value={data.config}/></details>
+      <details><summary>Các lần chia tập ({data.folds.length})</summary><Records rows={data.folds}/></details>
+      {(['development','retrospective'] as const).map(stage=><details key={stage}><summary>
+        {stage==='development'?'So sánh trên tập phát triển':'Đánh giá hồi cứu'}</summary>
+        <Records rows={Object.entries(result?.[stage] ?? {}).map(([method,metrics])=>({method,...metrics}))}/></details>)}
+      <details><summary>Điều kiện chọn mô hình</summary><p>Đối chứng: {result?.baseline ?? '—'} · Ứng viên: {result?.challenger ?? '—'}</p>
+        <ApiResult value={result?.gate}/></details>
+      <details><summary>Tham số đã thử và tham số tốt nhất</summary><ApiResult value={result?.params}/>
+        {Object.entries(data.grid_results).map(([name,rows])=><details key={name}><summary>{name} ({rows.length})</summary>
+          <Records rows={rows.map(row=>({params:row.params,mean_test_score:row.mean_test_score,rank_test_score:row.rank_test_score,...row}))}/></details>)}</details>
+      <details><summary>Toàn bộ kết quả thí nghiệm</summary><ApiResult value={result}/></details>
+    </>}</QueryState>}
+  </details>;
 }

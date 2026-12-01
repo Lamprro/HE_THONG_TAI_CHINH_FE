@@ -16,22 +16,27 @@ type RecoverySeed = { run: string; article: string };
 
 export function AiOperationsPage({ onRun, initialRun }: { onRun: (id: string) => void; initialRun?: RunLink }) {
   const [tab, setTab] = useState(initialRun ? 'history' : 'forecast');
+  const [local, setLocal] = useState(false);
   const [selection, setSelection] = useState<RunLink | null>(initialRun ?? null);
   const [forecastSeed, setForecastSeed] = useState<ForecastSeed>();
   const [recoverySeed, setRecoverySeed] = useState<RecoverySeed>();
   const openRun = (run: RunLink) => { setSelection(run); setTab('history'); };
   return <div className="admin-stack">
+    <div className="toolbar" aria-label="Nhóm chức năng AI">{['LLM','Local AI'].map((name,i) =>
+      <button key={name} aria-pressed={local === Boolean(i)} className={local === Boolean(i) ? 'primary-button':'light-button'}
+        onClick={() => setLocal(Boolean(i))}>{name}</button>)}</div>
+    {local ? <LocalAiPanel/> : <>
     <div className="toolbar">{[['forecast', 'Dự báo'], ['news', 'Phân tích tin'], ['recovery', 'Khôi phục & duyệt'],
-      ['local-ai', 'Local AI'], ['history', 'Lịch sử LLM'], ['prompts', 'Prompt & cấu hình']].map(([id, title]) =>
+      ['history', 'Lịch sử LLM'], ['prompts', 'Prompt & cấu hình']].map(([id, title]) =>
       <button className={tab === id ? 'primary-button' : 'light-button'} key={id}
         onClick={() => { if (id !== tab) { setSelection(null); setForecastSeed(undefined); setRecoverySeed(undefined); setTab(id); } }}>{title}</button>)}</div>
-    {tab === 'local-ai' ? <LocalAiPanel/> : tab === 'prompts' ? <PromptManager/> : tab === 'history' ?
+    {tab === 'prompts' ? <PromptManager/> : tab === 'history' ?
       <AiRunHistory selection={selection} onSelect={setSelection}
         onResumeForecast={(request, commandId) => { setForecastSeed({ request, commandId }); setTab('forecast'); }}
         onRecovery={(run, article) => { setRecoverySeed({ run, article }); setSelection(null); setTab('recovery'); }}/> :
       <AiWorkspace key={tab} tab={tab} onRun={onRun} onAiRun={openRun}
         forecastSeed={tab === 'forecast' ? forecastSeed : undefined} recoverySeed={tab === 'recovery' ? recoverySeed : undefined}/>}
-  </div>;
+    </>}</div>;
 }
 function AiWorkspace({ tab, onRun, onAiRun, forecastSeed, recoverySeed }: {
   tab: string; onRun: (id: string) => void; onAiRun: (run: RunLink) => void;
