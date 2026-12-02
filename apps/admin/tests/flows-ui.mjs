@@ -143,6 +143,7 @@ try{
   assert.equal(await historyDrawer.getByText('debug fixture').isVisible(),false);
   await historyDrawer.getByRole('button',{name:'Xem đánh giá lượt này'}).click();
   const modelGroups=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Nhóm mô hình'})});
+  await modelGroups.getByRole('row').nth(5).waitFor();
   assert.equal(await modelGroups.getByRole('row').count(),6);
   await modelGroups.getByRole('row',{name:/Xu hướng tăng/}).getByRole('button',{name:'Xu hướng · H4'}).waitFor();
   await button('Tỷ suất sinh lời').click();
