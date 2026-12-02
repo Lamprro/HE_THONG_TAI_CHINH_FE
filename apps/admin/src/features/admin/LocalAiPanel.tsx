@@ -5,14 +5,14 @@ import { Pagination, usePagination } from '../../shared/components/Pagination';
 import { Badge, Drawer, Panel, QueryState } from '../../shared/components/Ui';
 import { dateTime } from '../../shared/utils/format';
 import { statusLabels, statusTone } from './dataViews';
-import { MarketSuitePanel } from './MarketSuitePanel';
+import { MarketSuitePanel, PublishedForecasts } from './MarketSuitePanel';
 
 const base = '/api/admin/local-ai';
 type Mode = 'canonical' | 'monthly';
 type Schedule = { enabled: boolean; mode?: Mode };
 type Job = {id:string; created_at:string; finished_at?:string; trigger:string; status:string; reason:string;
   error?:string; log?:string; result?:{version?:string; cutoff?:string; tasks?:string[]}};
-const tabs = ['Huấn luyện', 'Đánh giá mô hình', 'Dự báo theo mã'] as const;
+const tabs = ['Huấn luyện', 'Đánh giá mô hình', 'Dự báo theo mã', 'Hiển thị cho người dùng'] as const;
 
 export function LocalAiPanel() {
   const [tab, setTab] = useState<typeof tabs[number]>('Huấn luyện');
@@ -30,6 +30,10 @@ export function LocalAiPanel() {
     onSuccess:value=>cache.setQueryData(['local-ai','auto'],value)});
   const train = useMutation({mutationFn:()=>postJson<{job_id:string}>(API_BASE,base+'/market-suite/train',{reason:reason.trim()}),
     onSuccess:data=>{select(data.job_id);setReason('');void cache.invalidateQueries({queryKey:['local-ai']});}});
+  const cancel = useMutation({
+    mutationFn:(id:string)=>postJson(API_BASE,base+'/jobs/'+id+'/cancel',{}),
+    onSuccess:()=>cache.invalidateQueries({queryKey:['local-ai','job']}),
+  });
   const current = job.data;
   const currentVersion = current?.result?.version;
   const firstTask = current?.result?.tasks?.[0];
@@ -61,12 +65,16 @@ export function LocalAiPanel() {
         </table></div>
         {jobs.data?.total===0 && <p>Chưa có lượt huấn luyện.</p>}
         {jobs.data && <Pagination {...pages} total={jobs.data.total} onPage={pages.setPage} onSize={pages.changeSize}/>}</QueryState></Panel>
-    </> : <MarketSuitePanel screen={tab==='Đánh giá mô hình'?'evaluation':'prediction'} version={version} setVersion={setVersion}/>}
+    </> : tab==='Hiển thị cho người dùng' ? <PublishedForecasts onChoose={()=>setTab('Dự báo theo mã')}/> : <MarketSuitePanel screen={tab==='Đánh giá mô hình'?'evaluation':'prediction'} version={version} setVersion={setVersion}/>}
     {selected && <Drawer title="Chi tiết lượt huấn luyện" subtitle={current ? dateTime(current.created_at) : ''} onClose={()=>select('')}>
       <QueryState query={job}>{current && <>
         <p><Badge tone={statusTone(current.status)}>{statusLabels[current.status] ?? current.status}</Badge>
           {' · '}{current.trigger==='AUTO'?'Tự động':'Thủ công'}{current.finished_at && ' · Kết thúc '+dateTime(current.finished_at)}</p>
         <p>{current.reason==='Canonical data updated'?'Lô dữ liệu chuẩn mới':current.reason?.startsWith('Auto retrain after month end')?'Đến lịch tháng':current.reason}</p>
+        {['QUEUED','RUNNING'].includes(current.status) && <button className="light-button"
+          disabled={cancel.isPending || (cancel.isSuccess && cancel.variables===current.id)} onClick={()=>cancel.mutate(current.id)}>
+          {cancel.isSuccess && cancel.variables===current.id?'Đã yêu cầu dừng':'Dừng lượt huấn luyện'}</button>}
+        {cancel.error && cancel.variables===current.id && <p role="alert">{cancel.error.message}</p>}
         {current.error && <p role="alert">{current.error}</p>}
         {currentVersion && <><p>Dữ liệu đến {current.result?.cutoff}</p>
           <QueryState query={scope}>{scope.data?.eligible_tickers && <p>Mã có thể dự báo ({scope.data.eligible_tickers.length}): {scope.data.eligible_tickers.join(', ')}</p>}</QueryState>

@@ -30,7 +30,10 @@ function ForecastVisibility({ url, ticker }: { url: string; ticker: string }) {
   const state = useQuery({queryKey:key, queryFn:()=>getJson<{visible:boolean}>(API_BASE,endpoint)});
   const update = useMutation({
     mutationFn:(visible:boolean)=>putJson<{visible:boolean}>(API_BASE,endpoint,{visible}),
-    onSuccess:result=>cache.setQueryData(key,result),
+    onSuccess:result=>{
+      cache.setQueryData(key,result);
+      void cache.invalidateQueries({queryKey:['local-ai','publications']});
+    },
     onSettled:()=>cache.invalidateQueries({queryKey:key}),
   });
   return <section aria-label="Hiển thị dự báo trên trang user">
@@ -42,6 +45,44 @@ function ForecastVisibility({ url, ticker }: { url: string; ticker: string }) {
       </button></div>}</QueryState>
     {update.error && <p role="alert">{update.error.message}</p>}
   </section>;
+}
+
+type Publication = {symbol:string; exchange:string; company:string|null; version:string; cutoff:string; visible:boolean};
+
+export function PublishedForecasts({onChoose}:{onChoose:()=>void}) {
+  const cache = useQueryClient();
+  const pages = usePagination();
+  const [symbol, setSymbol] = useState('');
+  const list = useQuery({
+    queryKey:['local-ai','publications',symbol,pages.page,pages.size],
+    queryFn:()=>getJson<{items:Publication[]; total:number}>(API_BASE,
+      '/api/admin/local-ai/publications?'+new URLSearchParams({symbol,page:String(pages.page),size:String(pages.size)})),
+  });
+  const toggle = useMutation({
+    mutationFn:(item:Publication)=>putJson(API_BASE,base+'/'+encodeURIComponent(item.version)+'/prediction/'
+      +encodeURIComponent(item.symbol)+'/visibility?exchange='+encodeURIComponent(item.exchange),{visible:!item.visible}),
+    onSuccess:async ()=>{
+      await Promise.all([cache.invalidateQueries({queryKey:['local-ai','publications']}),
+        cache.invalidateQueries({queryKey:['local-ai','forecast-visibility']})]);
+    },
+  });
+  return <Panel title="Hiển thị cho người dùng">
+    <div className="ledger-filters"><label>Mã chứng khoán<input value={symbol} maxLength={12} onChange={e=>{
+      setSymbol(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''));pages.setPage(0);
+    }}/></label><button className="primary-button" onClick={onChoose}>Chọn dự báo để đăng</button></div>
+    {toggle.error && <p role="alert">{toggle.error.message}</p>}
+    <QueryState query={list}>{list.data && <>
+      {list.data.items.length ? <div className="table-scroll"><table><thead><tr><th>Mã và công ty</th><th>Phiên bản</th>
+        <th>Dữ liệu đến</th><th>Trên trang người dùng</th><th>Thao tác</th></tr></thead><tbody>
+        {list.data.items.map(item=><tr key={[item.exchange,item.symbol,item.version].join(':')}>
+          <td><strong>{item.symbol} · {item.exchange}</strong><small>{item.company}</small></td><td>{item.version}</td>
+          <td>{item.cutoff}</td><td><Badge tone={item.visible?'green':'neutral'}>{item.visible?'Đang hiển thị':'Đang ẩn'}</Badge></td>
+          <td><button className="light-button" disabled={toggle.isPending} onClick={()=>toggle.mutate(item)}>
+            {item.visible?'Ẩn khỏi trang người dùng':'Hiển thị lại'}</button></td></tr>)}
+      </tbody></table></div> : <p>{symbol?'Không tìm thấy dự báo cho mã này.':'Chưa có dự báo nào được chọn để đăng.'}</p>}
+      <Pagination {...pages} total={list.data.total} onPage={pages.setPage} onSize={pages.changeSize}/>
+    </>}</QueryState>
+  </Panel>;
 }
 
 const percent = new Intl.NumberFormat('vi-VN', {style:'percent', maximumFractionDigits:2});

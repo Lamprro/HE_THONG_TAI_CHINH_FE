@@ -18,15 +18,20 @@ let autoSchedule={enabled:false,mode:'canonical',interval_minutes:5};
 const predictionCalls=[];
 const marketTasks=['return_h1','direction_h1','direction_h2','direction_h3','direction_h4',
   'quantile_h1','volatility_h1','drawdown_h1','ensemble_h1'];
-let researchVisible=false;
+let researchVisible=false, wasPublished=false;
 const runSummary={id:forecastRun,taskCode:"FINANCIAL_SCENARIOS",status:"FAILED",symbol:"FPT",modelName:"fixture-model",attemptCount:1,errorMessage:"PROVIDER_RATE_LIMIT",createdAt:"2026-10-16T00:00:00Z"};
 const original={id:id(3),task_code:'NEWS_SUMMARY',version:'v1',enabled:true,system_prompt:'Real-shaped fixture instructions',request_schema:{type:'object'},response_schema:{required:['evidence']}};
 page.on('pageerror',e=>errors.push(e.message));
 await page.route('**/api/**',async route=>{const request=route.request(),url=new URL(request.url()),path=url.pathname,method=request.method();const reply=(body,status=200)=>route.fulfill({status,json:body,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,OPTIONS'}});
   if(method==='OPTIONS')return reply({});
   if(path.endsWith('/prediction/FPT/visibility')){
-    if(method==='PUT')researchVisible=request.postDataJSON().visible;
+    if(method==='PUT'){researchVisible=request.postDataJSON().visible;wasPublished ||= researchVisible;}
     return reply({visible:researchVisible});
+  }
+  if(path==='/api/admin/local-ai/publications'){
+    const items = wasPublished && 'FPT'.startsWith(url.searchParams.get('symbol') || '')
+      ? [{symbol:'FPT',exchange:'HOSE',company:'Công ty FPT',version:'market-v2-20261023',cutoff:'2026-09-30',visible:researchVisible}] : [];
+    return reply({items,total:items.length});
   }
   if(path.endsWith('/prediction/FPT')){
     predictionCalls.unshift({id:predictionCalls.length+1,ticker:'FPT',version:'market-v2-20261023',tasks:['return_h1'],status:'SUCCEEDED',started_at:'2026-12-02T01:02:03Z',cutoff:'2026-09-30'});
@@ -145,13 +150,21 @@ try{
   await page.getByText('Các lượt khớp mô hình (1)',{exact:true}).waitFor();
   await page.keyboard.press('Escape');
   assert.equal(predictionCalls.length,0);
-  await button('Dự báo theo mã').click();
+  await button('Hiển thị cho người dùng').click();
+  await page.getByText('Chưa có dự báo nào được chọn để đăng.').waitFor();
+  await button('Chọn dự báo để đăng').click();
   await page.getByLabel(/Mã và công ty/).selectOption({label:'FPT · Công ty FPT · HOSE'});
   await page.getByRole('cell',{name:'2,5%'}).waitFor();
   await button('Hiện dự báo nghiên cứu trên trang user').click();
   await button('Ẩn dự báo khỏi trang user').click();
   await button('Hiện dự báo nghiên cứu trên trang user').waitFor();
   assert.equal(researchVisible,false);
+  await button('Hiển thị cho người dùng').click();
+  await button('Hiển thị lại').click();
+  await button('Ẩn khỏi trang người dùng').click();
+  await button('Hiển thị lại').waitFor();
+  assert.equal(researchVisible,false);
+  await button('Dự báo theo mã').click();
   await page.getByLabel('Lọc theo mã').fill('fpt');
   await page.getByRole('cell',{name:'FPT · Công ty FPT · HOSE',exact:true}).waitFor();
   await button('Tổng quan').click();
