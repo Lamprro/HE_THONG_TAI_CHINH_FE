@@ -907,3 +907,4 @@ td.flash { animation: flash 1.2s ease-out; }
 .local-ai-result summary { cursor: pointer; line-height: 1.6; }
 .local-ai-result summary > * { margin-inline-end: 0.7rem; }
 .local-ai-result .table-scroll { margin-top: 0.65rem; }
+.macro-filter-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
