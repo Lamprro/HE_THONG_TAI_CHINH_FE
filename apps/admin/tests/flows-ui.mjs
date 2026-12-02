@@ -14,8 +14,10 @@ const queue={id:id(2),action:'RUN_JOB',status:'QUEUED',reason:'Queued fixture',r
 const pendingVersion={id:id(11),version_code:'TEST-VERSION',status:'PENDING_REVIEW',notes:'Giá đóng cửa nguồn mới lệch dữ liệu hiện tại'};
 const commands=new Map([[queue.id,queue]]);const writes=[],errors=[];let count=20,promoted=false,newPrompt=null;const notes=[];
 const forecastRun=id(60);let previewEligible=false;
-const model = {id:'af0123456789abcd', experiment_id:'ab0123456789abcd', method:'Baseline A', frequency:'month', status:'TRAINED', backed_up:false};
-const modelEvents=[];
+let autoSchedule={enabled:false,mode:'canonical',interval_minutes:5};
+const predictionCalls=[];
+const marketTasks=['return_h1','direction_h1','direction_h2','direction_h3','direction_h4',
+  'quantile_h1','volatility_h1','drawdown_h1','ensemble_h1'];
 let researchVisible=false;
 const runSummary={id:forecastRun,taskCode:"FINANCIAL_SCENARIOS",status:"FAILED",symbol:"FPT",modelName:"fixture-model",attemptCount:1,errorMessage:"PROVIDER_RATE_LIMIT",createdAt:"2026-10-16T00:00:00Z"};
 const original={id:id(3),task_code:'NEWS_SUMMARY',version:'v1',enabled:true,system_prompt:'Real-shaped fixture instructions',request_schema:{type:'object'},response_schema:{required:['evidence']}};
@@ -26,27 +28,26 @@ await page.route('**/api/**',async route=>{const request=route.request(),url=new
     if(method==='PUT')researchVisible=request.postDataJSON().visible;
     return reply({visible:researchVisible});
   }
-  if(path.endsWith('/prediction/FPT'))return reply({results:[{ticker:'FPT',predictions:{return_h1:{target_period:'2026Q4',prediction:0.025}}}]});
+  if(path.endsWith('/prediction/FPT')){
+    predictionCalls.unshift({id:predictionCalls.length+1,ticker:'FPT',version:'market-v2-20261023',tasks:['return_h1'],status:'SUCCEEDED',started_at:'2026-12-02T01:02:03Z',cutoff:'2026-09-30'});
+    return reply({results:[{ticker:'FPT',predictions:{return_h1:{target_period:'2026Q4',prediction:0.025}}}]});
+  }
   if(path==='/api/companies')return reply([{id:id(15),legalName:'Công ty FPT'}]);
   const history={id:'1234567890abcdef',kind:'market_suite',status:'SUCCEEDED',trigger:'AUTO',created_at:'2026-12-01T16:00:00Z',result:{version:'market-v2-20261023',tasks:['return_h1'],cutoff:'2026-09-30'}};
-  if(path==='/api/admin/local-ai/jobs')return reply([history]);
+  if(path==='/api/admin/local-ai/market-suite/training-history')return reply({items:[history],total:1});
   if(path==='/api/admin/local-ai/jobs/'+history.id)return reply({...history,log:'debug fixture'});
-  if(path==='/api/admin/local-ai/market-suite')return reply([{id:'market-v2-20261023',active:false,cutoff:'2026-09-30',snapshot_time:'2026-10-23',tasks:['return_h1'],backed_up:false}]);
+  if(path==='/api/admin/local-ai/market-suite')return reply([{id:'market-v2-20261023',active:false,cutoff:'2026-09-30',snapshot_time:'2026-10-23',tasks:marketTasks,backed_up:false}]);
   if(path==='/api/admin/local-ai/market-suite/market-v2-20261023/events')return reply([]);
   if(path==='/api/admin/local-ai/market-suite/market-v2-20261023/tasks/return_h1')return reply({eligible_tickers:['FPT'],summary:{selection:{selected:'MEDIAN'},development:{selected:{mae:0.12}},retrospective:{selected:{mae:0.15}},origins:10,matured:8,latest_rows:2},plan:{},contract:{},selection_time:{},folds:[{rows:8}]});
-  if(path==='/api/admin/local-ai/models')return reply([model]);
-  if(path==='/api/admin/local-ai/options')return reply({pipeline:[{name:'V2-month',frequency:'month'}]});
-  if(path.endsWith('/experiments/'+model.experiment_id))return reply({status:'COMPLETE_RESEARCH',config:{},dataset_summary:{rows:100},folds:[{cutoff:'2024-06-30',rows:80}],grid_results:{},result:{selected:'Baseline A'}});
-  if(path==='/api/admin/local-ai/auto')return reply({enabled:false,interval_minutes:5});
-  if(path===`/api/admin/local-ai/models/${model.id}/details`)return reply({development:{origin_auc:0.62},retrospective:null,events:modelEvents});
-  if(method==='POST' && path.startsWith(`/api/admin/local-ai/models/${model.id}/`)){
-    const action=path.split('/').pop().toUpperCase();
-    if(action==='BACKUP')model.backed_up=true;
-    if(action==='PUBLISH')model.status='ACTIVE';
-    if(action==='DISABLE')model.status='DISABLED';
-    modelEvents.unshift({id:modelEvents.length+1,action,actor:'fixture-admin',reason:request.postDataJSON().reason,created_at:'2026-12-01T01:00:00Z'});
-    return reply(model);
+  if(path==='/api/admin/local-ai/market-suite/calls'){
+    const items=predictionCalls.filter(c=>!url.searchParams.get('ticker') || c.ticker===url.searchParams.get('ticker'));
+    return reply({items,total:items.length});
   }
+  if(path==='/api/admin/local-ai/auto'){
+    if(method==='PUT')autoSchedule={...autoSchedule,...request.postDataJSON()};
+    return reply(autoSchedule);
+  }
+  if(path==='/api/admin/local-ai/market-suite/train' && method==='POST')return reply({job_id:history.id});
   if(path==='/api/auth/login')return reply({accessToken:'fixture.jwt.admin',tokenType:'Bearer'});
   if(method!=='GET'){
     const body=request.postDataJSON();writes.push({path,method,body});
@@ -124,35 +125,35 @@ try{
   await button('Vận hành AI').click();
   await button('Local AI').click();
   assert.equal(await button('Phân tích tin').count(),0);
-  await button('Xem lượt huấn luyện · 1234567890abcdef').click();
+  await page.getByRole('heading',{name:'Lịch sử huấn luyện dự báo'}).waitFor();
+  assert.equal(await button('Xếp hạng cổ phiếu').count(),0);
+  await page.getByLabel('Lịch huấn luyện').selectOption('monthly');
+  await button('Bật tự train').click();
+  await button('Tắt tự train').waitFor();
+  assert.equal(autoSchedule.mode,'monthly');
+  await page.getByLabel('Lý do chạy',{exact:true}).fill('Train bộ thị trường');
+  await button('Chạy huấn luyện').click();
   const historyDrawer=page.getByRole('dialog');
+  await historyDrawer.getByText(/Mã có thể dự báo.*FPT/).waitFor();
   assert.equal(await historyDrawer.getByText('debug fixture').isVisible(),false);
-  await historyDrawer.getByText('Sai số tuyệt đối (MAE)').waitFor();
-  await historyDrawer.getByLabel(/Mã và công ty/).selectOption({label:'FPT · Công ty FPT · HOSE'});
-  await historyDrawer.getByRole('cell',{name:'2,5%'}).waitFor();
+  await historyDrawer.getByRole('button',{name:'Xem đánh giá lượt này'}).click();
+  const modelGroups=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Nhóm mô hình'})});
+  assert.equal(await modelGroups.getByRole('row').count(),6);
+  await modelGroups.getByRole('row',{name:/Xu hướng tăng/}).getByRole('button',{name:'Xu hướng · H4'}).waitFor();
+  await button('Tỷ suất sinh lời').click();
+  await page.getByText('Sai số tuyệt đối (MAE)').waitFor();
+  await page.getByText('Các lượt khớp mô hình (1)',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(predictionCalls.length,0);
+  await button('Dự báo theo mã').click();
+  await page.getByLabel(/Mã và công ty/).selectOption({label:'FPT · Công ty FPT · HOSE'});
+  await page.getByRole('cell',{name:'2,5%'}).waitFor();
   await button('Hiện dự báo nghiên cứu trên trang user').click();
   await button('Ẩn dự báo khỏi trang user').click();
   await button('Hiện dự báo nghiên cứu trên trang user').waitFor();
   assert.equal(researchVisible,false);
-  await historyDrawer.getByRole('button',{name:'Close'}).click();
-  await button('Tỷ suất sinh lời').click();
-  await page.getByText('Các lượt khớp mô hình (1)',{exact:true}).waitFor();
-  await page.keyboard.press('Escape');
-  await button('Xếp hạng cổ phiếu').click();
-  await button(model.method).click();
-  await page.getByText('0.620',{exact:true}).waitFor();
-  await page.getByText('Chi tiết huấn luyện',{exact:true}).click();
-  await page.getByText('Các lần chia tập (1)',{exact:true}).click();
-  await page.getByText('2024-06-30',{exact:true}).first().waitFor();
-  for(const action of ['Sao lưu','Bật mô hình','Tắt mô hình','Khôi phục bản sao']){
-    await button(action).click();
-    const reason='Kiểm tra '+action.toLowerCase();
-    await page.getByLabel('Lý do thao tác').fill(reason);
-    await button('Xác nhận '+action.toLowerCase()).click();
-    await page.getByText(reason,{exact:true}).waitFor();
-  }
-  assert.equal(model.status,'DISABLED');
-  await page.keyboard.press('Escape');
+  await page.getByLabel('Lọc theo mã').fill('fpt');
+  await page.getByRole('cell',{name:'FPT · Công ty FPT · HOSE',exact:true}).waitFor();
   await button('Tổng quan').click();
   const navigation = page.getByRole('navigation', {name:'Điều hướng quản trị'});
   const main = page.getByRole('main');
