@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiPage } from '../shared/api';
 import { Sparkline } from '../shared/charts';
 import { date, tradingToday, trimmed } from '../shared/format';
+import { fetchDailyUsdVnd } from '../shared/macro-live';
 import { Note, QueryState } from '../shared/ui';
 import { MacroInteractiveChart } from './MacroChart';
 
@@ -67,26 +68,98 @@ function MacroCard({ series, selected, onSelect }: { series: Series; selected: b
   </button>;
 }
 
+const USD_VND_CODES = new Set([
+  'VN_USD_VND_QUARTER_AVG',
+  'VN_USD_VND_MONTH_AVG',
+  'VN_OFFICIAL_USD_VND_YEAR_AVG',
+]);
+
+const DAILY_RANGES = [
+  { key: '5D', days: 5, label: '5 ngày' },
+  { key: '10D', days: 10, label: '10 ngày' },
+  { key: '20D', days: 20, label: '20 ngày' },
+] as const;
+
+type DailyRangeKey = (typeof DAILY_RANGES)[number]['key'];
+
 function MacroDetail({ series }: { series: Series }) {
+  const isUsdVndSeries = USD_VND_CODES.has(series.code);
+  const [sourceMode, setSourceMode] = useState<'stored' | 'daily'>('stored');
   const [years, setYears] = useState(10);
+  const [dailyKey, setDailyKey] = useState<DailyRangeKey>('10D');
+
+  const dailyConfig = DAILY_RANGES.find(item => item.key === dailyKey) || DAILY_RANGES[1];
+  const useDaily = isUsdVndSeries && sourceMode === 'daily';
+
   const obs = useObservations(series.id, years);
-  const values = (obs.data?.items || []).filter(o => o.value !== null && Number.isFinite(Number(o.value)));
+  const dailyObs = useQuery({
+    queryKey: ['macro-daily-usdvnd', dailyConfig.days],
+    enabled: useDaily,
+    staleTime: 300_000,
+    queryFn: ({ signal }) => fetchDailyUsdVnd(dailyConfig.days, signal),
+  });
+
+  const activeQuery = useDaily ? dailyObs : obs;
+  const rawItems = activeQuery.data && 'items' in activeQuery.data
+    ? activeQuery.data.items
+    : (dailyObs.data || []);
+  const values = rawItems.filter(o => o.value !== null && Number.isFinite(Number(o.value)));
+  const chartSeries = useDaily ? { ...series, frequency: 'DAILY' } : series;
+  const storedModeLabel = 'Theo ' + (frequencyNames[series.frequency] || series.frequency).toLowerCase();
+
   return <section className="panel">
     <div className="panel-heading">
       <div>
         <h2>{viNames[series.code] || series.name}</h2>
-        <span className="muted">{series.name} · {series.code} · {frequencyNames[series.frequency] || series.frequency} · đơn vị {series.unit}</span>
+        <span className="muted">
+          {series.name} · {series.code} · {frequencyNames[chartSeries.frequency] || chartSeries.frequency} · đơn vị {series.unit}
+        </span>
       </div>
-      <div className="segments">
-        {[5, 10, 20, 50].map(y => (
-          <button key={y} className={years === y ? 'selected' : ''} onClick={() => setYears(y)}>
-            {y === 50 ? 'Tất cả' : `${y}N`}
-          </button>
-        ))}
+      <div className="macro-filter-controls">
+        {isUsdVndSeries && (
+          <div className="segments" role="group" aria-label="Chế độ xem dữ liệu">
+            <button
+              type="button"
+              className={sourceMode === 'stored' ? 'selected' : ''}
+              onClick={() => setSourceMode('stored')}
+            >
+              {storedModeLabel}
+            </button>
+            <button
+              type="button"
+              className={sourceMode === 'daily' ? 'selected' : ''}
+              onClick={() => setSourceMode('daily')}
+            >
+              Theo ngày (Trực tiếp)
+            </button>
+          </div>
+        )}
+        {useDaily ? (
+          <div className="segments" role="group" aria-label="Khoảng ngày gần nhất">
+            {DAILY_RANGES.map(item => (
+              <button
+                key={item.key}
+                type="button"
+                className={dailyKey === item.key ? 'selected' : ''}
+                onClick={() => setDailyKey(item.key)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="segments" role="group" aria-label="Khoảng thời gian lịch sử">
+            {[5, 10, 20, 50].map(y => (
+              <button key={y} type="button" className={years === y ? 'selected' : ''} onClick={() => setYears(y)}>
+                {y === 50 ? 'Tất cả' : `${y}N`}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
-    <QueryState loading={obs.isPending} error={obs.error} empty={!values.length} retry={obs.refetch}>
-      <MacroInteractiveChart observations={values} series={series} />
+    <QueryState loading={activeQuery.isPending} error={activeQuery.error} empty={!values.length} retry={activeQuery.refetch}>
+      <MacroInteractiveChart key={`${series.id}-${useDaily ? dailyKey : years}`} observations={values} series={chartSeries} />
       <details>
         <summary>Bảng {values.length} quan sát chi tiết</summary>
         <div className="table-scroll price-history">
@@ -115,7 +188,11 @@ function MacroDetail({ series }: { series: Series }) {
         </div>
       </details>
     </QueryState>
-    <Note>Ngày là ngày kỳ kinh tế, không phải ngày phát hành số liệu. {obs.data?.hasNext ? 'Có thêm quan sát cũ hơn ngoài 500 bản ghi đầu.' : ''}</Note>
+    <Note>
+      {useDaily
+        ? `Chế độ Theo ngày (${dailyConfig.label} gần nhất): trình duyệt lấy trực tiếp từ nguồn tỷ giá công khai (jsDelivr Currency API & ExchangeRate-API).`
+        : `Ngày là ngày kỳ kinh tế, không phải ngày phát hành số liệu. ${obs.data?.hasNext ? 'Có thêm quan sát cũ hơn ngoài 500 bản ghi đầu.' : ''}`}
+    </Note>
   </section>;
 }
 
