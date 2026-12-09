@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
-import { apiData, type Article, type Data, type Page, type Row, type Security, type Statement } from '../shared/api';
+import { apiData, apiPage, type Article, type Data, type Row, type Security, type Statement } from '../shared/api';
 import { compactDecimal, date, decimal, text } from '../shared/format';
 import { Note, QueryState } from '../shared/ui';
 
@@ -11,10 +11,6 @@ export type DataStatus = {
   metrics: { count: string; firstAsOfDate: string | null; lastAsOfDate: string | null; lastStoredAt: string | null };
   news: { count: string; lastPublishedAt: string | null; lastCrawledAt: string | null };
   availability: string; limitations: string[]; pointInTimeCertified: boolean;
-};
-type Overview = {
-  profile: Data<Security>; dataStatus: Data<DataStatus>; statements: Page<Statement>; metrics: Page<Row>; news: Page<Article>;
-  financialScenarios: Data<Row[]>; financialScenarioState: string;
 };
 type Compare = { asOf: string; definitions: { code: string; name: string; unit: string }[]; securities: (Security & { metrics: (Row & { metricCode: string; value: string | null; unit: string; asOfDate: string | null; metricState: string })[] })[] };
 type Matrix = { periods: { id: string; fiscalYear: number; periodType: string }[]; series: { code: string; name: string; unit: string; scope: string; values: Record<string, { value: string | null }> }[] };
@@ -62,7 +58,7 @@ function QuarterlyBars({ symbol, exchange }: { symbol: string; exchange: string 
   </section>;
 }
 
-export function KeyMetrics({ symbol, exchange }: { symbol: string; exchange: string; initialMetrics?: Row[] }) {
+export function KeyMetrics({ symbol, exchange }: { symbol: string; exchange: string }) {
   const query = useQuery({ queryKey: ['compare-self', symbol, exchange], staleTime: 1_800_000, queryFn: ({ signal }) => apiData<Compare>('compare', [], { symbols: symbol, exchange, codes: keyMetricCodes.join(','), origin: 'PROVIDER' }, signal) });
   const derived = useQuery({ queryKey: ['compare-self-derived', symbol, exchange], staleTime: 1_800_000, queryFn: ({ signal }) => apiData<Compare>('compare', [], { symbols: symbol, exchange, codes: keyMetricCodes.join(','), origin: 'DERIVED' }, signal) });
 
@@ -74,25 +70,56 @@ export function KeyMetrics({ symbol, exchange }: { symbol: string; exchange: str
   </section>;
 }
 
-export function OverviewPanel({ symbol, exchange, openTab }: { symbol: string; exchange: string; openTab: (tab: 'financials' | 'news' | 'ai') => void }) {
-  const query = useQuery({ queryKey: ['overview', symbol, exchange], staleTime: 900_000, queryFn: ({ signal }) => apiData<Overview>('overview', [symbol], { exchange }, signal) });
-  const data = query.data?.data;
-  const security = data?.profile.data;
-  return <QueryState loading={query.isPending} error={query.error} retry={query.refetch}>
-    <div className="overview-grid">
-      <div>
-        <KeyMetrics symbol={symbol} exchange={exchange} initialMetrics={data?.metrics?.items} />
-        <QuarterlyBars symbol={symbol} exchange={exchange} />
-        <section className="panel"><div className="panel-heading"><h2>Tin mới</h2><button onClick={() => openTab('news')}>Xem tất cả</button></div>
-          {data?.news.items.length ? <ul className="plain-list">{data.news.items.map(item => <li key={item.id}><a href={'#/news/' + encodeURIComponent(item.id)}>{item.title}</a><small>{item.sourceName} · {date(item.publishedAt)}</small></li>)}</ul> : <div className="state"><strong>Chưa có tin liên kết</strong></div>}
-        </section>
-      </div>
-      <div>
-        <section className="panel"><div className="panel-heading"><h2>Thông tin niêm yết</h2></div><dl className="stats">{[['Sàn', security?.exchange], ['Loại', security?.securityType], ['Ngày niêm yết', date(security?.listedDate)], ['Mệnh giá', decimal(security?.parValue)], ['Cổ phiếu lưu hành', decimal(security?.sharesOutstanding)], ['Ngành', security?.industryName], ['Lĩnh vực', security?.sectorName]].map(([k, v]) => <div key={String(k)}><dt>{String(k)}</dt><dd>{text(v)}</dd></div>)}</dl></section>
-        <DataStatusCard status={data?.dataStatus.data} />
-        <section className="panel"><div className="panel-heading"><h2>Báo cáo gần nhất</h2><button onClick={() => openTab('financials')}>Chi tiết</button></div><ul className="plain-list">{data?.statements.items.map(item => <li key={item.id}><span>{item.periodType}/{item.fiscalYear} · {item.statementType}</span><small>{item.sourceCode} · công bố {date(item.publishedAt)}</small></li>)}</ul></section>
-        <section className="panel"><div className="panel-heading"><h2>AI</h2><button onClick={() => openTab('ai')}>Xem</button></div><dl className="stats"><div><dt>Kịch bản tài chính</dt><dd>{data?.financialScenarioState === 'NO_ELIGIBLE_RESULT' ? 'Chưa có kết quả đủ điều kiện' : text(data?.financialScenarioState)}</dd></div></dl></section>
-      </div>
+export function OverviewPanel({ security, coverage, openTab }: { security: Security; coverage: UseQueryResult<Data<DataStatus>>; openTab: (tab: 'financials' | 'news' | 'ai') => void }) {
+  const { symbol, exchange } = security;
+  const headlines = useQuery({
+    queryKey: ['overview-news', symbol, exchange], staleTime: 600_000,
+    queryFn: ({ signal }) => apiPage<Article>('news', [], { symbol, exchange, size: 3 }, signal),
+  });
+  const statements = useQuery({
+    queryKey: ['overview-statements', symbol, exchange], staleTime: 900_000,
+    queryFn: ({ signal }) => apiPage<Statement>('statements', [symbol], { exchange, size: 3 }, signal),
+  });
+  const forecasts = useQuery({
+    queryKey: ['overview-forecasts', symbol, exchange], staleTime: 900_000,
+    queryFn: ({ signal }) => apiData<Row[]>('forecasts', [symbol], { exchange, limit: 3 }, signal),
+  });
+  return <div className="overview-grid">
+    <div>
+      <KeyMetrics symbol={symbol} exchange={exchange} />
+      <QuarterlyBars symbol={symbol} exchange={exchange} />
+      <section className="panel">
+        <div className="panel-heading"><h2>Tin mới</h2><button onClick={() => openTab('news')}>Xem tất cả</button></div>
+        <QueryState loading={headlines.isPending} error={headlines.error} retry={headlines.refetch}>
+          {headlines.data?.items.length ? <ul className="plain-list">
+            {headlines.data.items.map(item => <li key={item.id}>
+              <a href={'#/news/' + encodeURIComponent(item.id)}>{item.title}</a>
+              <small>{item.sourceName} · {date(item.publishedAt)}</small>
+            </li>)}
+          </ul> : <div className="state"><strong>Chưa có tin liên kết</strong></div>}
+        </QueryState>
+      </section>
     </div>
-  </QueryState>;
+    <div>
+      <section className="panel"><div className="panel-heading"><h2>Thông tin niêm yết</h2></div><dl className="stats">{[['Sàn', exchange], ['Loại', security.securityType], ['Ngày niêm yết', date(security.listedDate)], ['Mệnh giá', decimal(security.parValue)], ['Cổ phiếu lưu hành', decimal(security.sharesOutstanding)], ['Ngành', security.industryName], ['Lĩnh vực', security.sectorName]].map(([k, v]) => <div key={String(k)}><dt>{String(k)}</dt><dd>{text(v)}</dd></div>)}</dl></section>
+      <QueryState loading={coverage.isPending} error={coverage.error} retry={coverage.refetch}>
+        <DataStatusCard status={coverage.data?.data} />
+      </QueryState>
+      <section className="panel">
+        <div className="panel-heading"><h2>Báo cáo gần nhất</h2><button onClick={() => openTab('financials')}>Chi tiết</button></div>
+        <QueryState loading={statements.isPending} error={statements.error} empty={!statements.data?.items.length} retry={statements.refetch}>
+          <ul className="plain-list">{statements.data?.items.map(item => <li key={item.id}>
+            <span>{item.periodType}/{item.fiscalYear} · {item.statementType}</span>
+            <small>{item.sourceCode} · công bố {date(item.publishedAt)}</small>
+          </li>)}</ul>
+        </QueryState>
+      </section>
+      <section className="panel">
+        <div className="panel-heading"><h2>AI</h2><button onClick={() => openTab('ai')}>Xem</button></div>
+        <QueryState loading={forecasts.isPending} error={forecasts.error} retry={forecasts.refetch}>
+          <dl className="stats"><div><dt>Kịch bản tài chính</dt><dd>{forecasts.data?.data.length ? 'Có kết quả đủ điều kiện' : 'Chưa có kết quả đủ điều kiện'}</dd></div></dl>
+        </QueryState>
+      </section>
+    </div>
+  </div>;
 }

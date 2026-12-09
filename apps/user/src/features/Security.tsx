@@ -10,7 +10,7 @@ import { Follow, Note, Pagination, QueryState, securityLink, useTitle } from '..
 import { CandleChart } from './CandleChart';
 import { NewsPage } from './News';
 import { PriceChart } from './PriceChart';
-import { OverviewPanel } from './SecurityOverview';
+import { OverviewPanel, type DataStatus } from './SecurityOverview';
 import { FinancialMatrixPanel, LineageDialog, MetricsPanel } from './SecurityFinance';
 import { AiPanel, ForeignPanel, ReferencePanel } from './SecurityExtra';
 
@@ -19,14 +19,6 @@ export const securityTabs = [
   ['overview', 'Tổng quan'], ['chart', 'Biểu đồ'], ['financials', 'Tài chính'], ['metrics', 'Chỉ số'], ['foreign', 'Khối ngoại'], ['news', 'Tin tức'], ['ai', 'AI & Dự báo'], ['profile', 'Hồ sơ'],
 ] as const;
 export type SecurityTab = (typeof securityTabs)[number][0];
-
-type DataStatus = {
-  prices: { count: string; firstTimestamp: string | null; lastTimestamp: string | null; lastStoredAt: string | null };
-  statements: { count: string; firstPeriodEnd: string | null; lastPeriodEnd: string | null; missingPublishedAt: string; unknownScope: string; unknownPeriodBasis: string; lastStoredAt: string | null };
-  metrics: { count: string; firstAsOfDate: string | null; lastAsOfDate: string | null; lastStoredAt: string | null };
-  news: { count: string; lastPublishedAt: string | null; lastCrawledAt: string | null };
-  availability: string; limitations: string[]; pointInTimeCertified: boolean;
-};
 
 export function SecurityPage({ symbol, exchange, initialTab }: { symbol: string; exchange: string; initialTab?: string }) {
   const tabs = securityTabs;
@@ -63,7 +55,7 @@ export function SecurityPage({ symbol, exchange, initialTab }: { symbol: string;
         </div>
       )}
       <nav className="tabs" aria-label="Thông tin cổ phiếu">{tabs.map(([value, label]) => <button key={value} className={tab === value ? 'active' : ''} aria-current={tab === value ? 'page' : undefined} onClick={() => setTab(value)}>{label}</button>)}</nav>
-      {tab === 'overview' && <OverviewPanel symbol={symbol} exchange={exchange} openTab={value => setTab(value as SecurityTab)} />}
+      {tab === 'overview' && security && <OverviewPanel security={security} coverage={dataStatus} openTab={setTab} />}
       {tab === 'chart' && <ChartPanel symbol={symbol} exchange={exchange} quote={quote} />}
       {tab === 'financials' && <FinancialMatrixPanel symbol={symbol} exchange={exchange} />}
       {tab === 'metrics' && <MetricsPanel symbol={symbol} exchange={exchange} />}
