@@ -109,7 +109,7 @@ function Dashboard({ session, onLogout, logoutPending, logoutError }: {
   const openWorkflow = (selection: WorkflowSelection) => { setWorkflow(selection); setSection('workflow'); };
 
   return <AdminLayout section={section} setSection={navigate} dark={dark} setDark={setDark}
-    account={session.email ?? session.principal} onLogout={onLogout} logoutPending={logoutPending}>
+    account={session.email ?? session.username} onLogout={onLogout} logoutPending={logoutPending}>
     <div className="content">
       <header className="page-header">
         <h1>{current.title}</h1>

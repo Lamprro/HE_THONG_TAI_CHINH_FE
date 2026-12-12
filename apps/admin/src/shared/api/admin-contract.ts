@@ -2,11 +2,12 @@ export type AdminLogin = {
   accessToken: string;
   tokenType: 'Bearer';
   expiresAt: string;
+  user?: AdminSession;
 };
 
 export type AdminSession = {
   authenticated: boolean;
-  principal: string;
+  username: string;
   email: string | null;
   authorities: string[];
 };

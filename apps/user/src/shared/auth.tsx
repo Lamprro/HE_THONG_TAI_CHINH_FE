@@ -80,8 +80,7 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    if (!token) {
-      setUser(null);
+    if (!token || user) {
       setLoading(false);
       return;
     }
@@ -98,9 +97,11 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [token]);
+  }, [token, user]);
 
-  const finishAuth = async (accessToken: string) => {
+  const finishAuth = async (accessToken: string, profile?: UserProfile) => {
+    const current = profile ?? await loadMe(accessToken);
+    setUser(current);
     writeStoredToken(accessToken);
     setToken(accessToken);
     try {
@@ -112,8 +113,6 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Merging guest watchlist is best-effort.
     }
-    const profile = await loadMe(accessToken);
-    setUser(profile);
     await queryClient.invalidateQueries({ queryKey: ['watchlist'] });
     setModalTab(null);
   };
@@ -130,9 +129,9 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
         ? 'Tên đăng nhập hoặc mật khẩu không đúng.'
         : await parseErrorMessage(res, 'Không thể đăng nhập.'));
     }
-    const data = await res.json() as { accessToken?: string };
+    const data = await res.json() as { accessToken?: string; user?: UserProfile };
     if (!data.accessToken) throw new Error('Backend chưa cấp phiên đăng nhập.');
-    await finishAuth(data.accessToken);
+    await finishAuth(data.accessToken, data.user);
   };
 
   const register = async (username: string, password: string, email?: string) => {
@@ -147,9 +146,9 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
     if (!res.ok) {
       throw new Error(await parseErrorMessage(res, 'Không thể đăng ký tài khoản.'));
     }
-    const data = await res.json() as { accessToken?: string };
+    const data = await res.json() as { accessToken?: string; user?: UserProfile };
     if (!data.accessToken) throw new Error('Backend chưa cấp phiên đăng nhập.');
-    await finishAuth(data.accessToken);
+    await finishAuth(data.accessToken, data.user);
   };
 
   const logout = async () => {

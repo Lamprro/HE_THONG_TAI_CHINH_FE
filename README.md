@@ -39,7 +39,7 @@ Production outputs are `apps/user/dist` and `apps/admin/dist`. Set the hosting r
 
 ## Admin integration
 
-Use the matching Java backend from `clean-admin-architecture`. The dashboard reads the authenticated principal and authorities from `/api/admin/console/session`. Admin system controls include the typed runtime status, catalog maintenance and a link to the backend Swagger UI. Review and confirm catalog changes in the dashboard.
+The dashboard reads username, email and authorities from the user object returned by `POST /api/auth/login`. Only token-only responses from older servers require `GET /api/auth/me` after login. Admin system controls include the typed runtime status, catalog maintenance and a link to the backend Swagger UI. Review and confirm catalog changes in the dashboard.
 
 ## Verification and history
 

@@ -44,12 +44,15 @@ await page.route('**/api/**', async route => {
   const request = route.request(), url = new URL(request.url()), path = url.pathname;
   const reply = (body, status = 200) => route.fulfill({ status, json: body, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,OPTIONS' } });
   if (request.method() === 'OPTIONS') return reply({});
+  assert.notEqual(path, '/api/auth/me');
   if (path === '/api/auth/login') {
     assert.equal(request.method(), 'POST');
     assert.equal(request.headers().authorization, undefined);
     const credentials = request.postDataJSON();
+    if (credentials.username === 'viewer') return reply({ accessToken: 'viewer-token',
+      user: { authenticated: true, username: 'viewer', authorities: ['ROLE_USER'] } });
     if (credentials.username !== username || credentials.password !== password) return reply({}, 401);
-    return reply({ accessToken: token, tokenType: 'Bearer', expiresAt: new Date(Date.now() + 900000).toISOString() });
+    return reply({ accessToken: token, tokenType: 'Bearer', user: { authenticated: true, username: 'fixture-admin', email: null, authorities: ['ROLE_ADMIN'] }, expiresAt: new Date(Date.now() + 900000).toISOString() });
   }
   if (path !== '/api/health' && request.headers().authorization !== `Bearer ${token}`) return reply({ message: 'Admin credential required' }, 403);
   if (path === '/api/auth/logout' && request.method() === 'POST') {
@@ -76,7 +79,6 @@ await page.route('**/api/**', async route => {
   if (path === '/api/external-financial-data/health') return reply({ status: 'ok' });
   if (path === '/api/external-financial-data/providers') { pythonDetailsRequests++; return reply([{ name: 'Fixture source' }]); }
   if (path === '/api/external-financial-data/capabilities') return reply({ dataset: 'OHLCV' });
-  if (path === '/api/admin/console/session') return reply({ authenticated: true, principal: 'fixture-admin', email: null, authorities: ['ROLE_ADMIN'] });
   if (path === '/api/health') return reply({ status: 'UP', service: 'Fixture Java' });
   if (path === '/api/ingestion-jobs') { assert.equal(url.searchParams.get('activeOnly'), 'false'); return reply([job]); }
   if (path === '/api/data-sources') return reply([{ id: 1, code: 'VN', name: 'Source', active: true }]);
@@ -114,6 +116,9 @@ await page.route('**/api/**', async route => {
 const button = name => page.getByRole('button', { name, exact: true });
 try {
   await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await page.getByLabel('Tên đăng nhập').fill('viewer');
+  await page.getByLabel('Mật khẩu').fill(password); await button('Đăng nhập').click();
+  await page.getByText('Tài khoản không có quyền quản trị.', { exact: true }).waitFor();
   await page.getByLabel('Tên đăng nhập').fill(username);
   await page.getByLabel('Mật khẩu').fill('wrong-password'); await button('Đăng nhập').click();
   await page.getByRole('alert').waitFor(); assert.equal(writes.length, 0);

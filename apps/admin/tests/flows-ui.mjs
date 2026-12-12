@@ -53,7 +53,7 @@ await page.route('**/api/**',async route=>{const request=route.request(),url=new
     return reply(autoSchedule);
   }
   if(path==='/api/admin/local-ai/market-suite/train' && method==='POST')return reply({job_id:history.id});
-  if(path==='/api/auth/login')return reply({accessToken:'fixture.jwt.admin',tokenType:'Bearer'});
+  if(path==='/api/auth/login')return reply({accessToken:'fixture.jwt.admin',tokenType:'Bearer',user:{ authenticated: true, username: 'fixture-admin', email: null, authorities: ['ROLE_ADMIN'] }});
   if(method!=='GET'){
     const body=request.postDataJSON();writes.push({path,method,body});
     if(path==='/api/admin/console/commands') {const command={id:id(count++),...body,request_json:body.input,status:'SUCCEEDED',result_json:body.action==='FORECAST_PREVIEW'?{eligible:previewEligible,issues:previewEligible?[]:['No verified publication history']}:body.action==='FORECAST_EXECUTE'?{status:'FAILED',runId:forecastRun}:{status:body.action==='RECOVERY_APPROVE'?'APPROVED':'ACTIVATED'},progress_json:body.action==='INGEST_VALIDATE_BUILD'?{stage:'COMPLETE',sourceRunId:id(10)}:null};commands.set(command.id,command);return reply({...command,status:'QUEUED'},202);}
@@ -67,7 +67,7 @@ if(path==='/api/admin/validation/rules/1'&&method==='PATCH'){return reply({id:1,
     return reply({message:'Unexpected fixture mutation'},400);
   }
   if (path === '/api/admin/console/runtime') return reply({ database: 'UP', timezone: 'Asia/Ho_Chi_Minh', schedulers: {}, adminWorkers: { commandsEnabled: false } });
-  if(path==='/api/admin/console/session')return reply({ authenticated: true, principal: 'fixture-admin', email: null, authorities: ['ROLE_ADMIN'] });if(path==='/api/health')return reply({status:'UP'});
+  if(path==='/api/health')return reply({status:'UP'});
   if(path==='/api/ingestion-jobs')return reply([job]);if(path==='/api/data-sources')return reply([source]);if(path==='/api/securities')return reply([{id:id(5),companyId:id(15),symbol:'FPT',exchange:'HOSE',active:true}]);
   if(path==='/api/admin/console/summary')return reply({jobs:[{is_active:true,count:1}],commands:[],runs:[],versions:[],validation:[]});
   if(path==='/api/admin/console/datasets')return reply([{name:'market_prices',available:true,columns:['id','security_id','trading_date']}]);

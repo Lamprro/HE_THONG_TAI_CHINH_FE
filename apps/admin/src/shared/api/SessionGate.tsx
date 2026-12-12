@@ -28,7 +28,7 @@ export function SessionGate({ children }: { children: (session: AdminSession, lo
     setError('');
     try {
       setApiBase(API_BASE);
-      const { accessToken } = await postJson<AdminLogin>(API_BASE, '/api/auth/login', {
+      const { accessToken, user } = await postJson<AdminLogin>(API_BASE, '/api/auth/login', {
         username: username.trim(), password,
       });
       if (!accessToken) throw new Error('Backend chưa cấp phiên đăng nhập.');
@@ -38,8 +38,9 @@ export function SessionGate({ children }: { children: (session: AdminSession, lo
         inactiveJobsAccessible: () => true,
         onUnauthorized: () => disconnect('Phiên quản trị đã hết hạn. Hãy đăng nhập lại.'),
       });
-      const current = await getJson<AdminSession>(API_BASE, '/api/admin/console/session');
-      if (!current.authenticated || !current.authorities?.includes('ROLE_ADMIN')) {
+      // Older servers return only a token.
+      const current = user ?? await getJson<AdminSession>(API_BASE, '/api/auth/me');
+      if (!current.authenticated || !Array.isArray(current.authorities) || !current.authorities.includes('ROLE_ADMIN')) {
         throw new Error('Tài khoản không có quyền quản trị.');
       }
       client.clear();
