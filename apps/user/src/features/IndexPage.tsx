@@ -57,14 +57,15 @@ export function IndexPage({ code }: { code: string }) {
       return { symbol, exchange: stored?.exchange || info?.exchange || '', companyName: stored?.companyName, stored };
     });
   }, [membersQuery.data, basket.data, tracked, info]);
-  const quotes = useLiveQuotes(rows.map(row => row.symbol), rows.length > 60 ? 15_000 : 10_000);
+  const quotes = useLiveQuotes(rows.map(row => row.symbol));
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const fallback = !liveEnabled || Boolean(candles.error);
   const to = tradingToday();
   const fromDate = new Date(to + 'T00:00:00Z');
   fromDate.setUTCDate(fromDate.getUTCDate() - 400);
   const from = fromDate.toISOString().slice(0, 10);
-  const stored = useQuery({ queryKey: ['index-prices', code, from], enabled: Boolean(info), staleTime: 1_800_000, retry: false, queryFn: ({ signal }) => apiPage<IndexPrice>('indexPrices', [code], { from, to, size: 500 }, signal) });
+  const stored = useQuery({ queryKey: ['index-prices', code, from], enabled: Boolean(info) && (fallback || historyOpen), staleTime: 1_800_000, retry: false, queryFn: ({ signal }) => apiPage<IndexPrice>('indexPrices', [code], { from, to, size: 500 }, signal) });
   const storedCandles: Candle[] = (stored.data?.items || []).filter(p => p.open && p.high && p.low && p.close).map(p => ({ time: Date.parse(p.timestamp) / 1000, open: Number(p.open), high: Number(p.high), low: Number(p.low), close: Number(p.close), volume: Number(p.volume || 0) }));
-  const fallback = !liveEnabled || Boolean(candles.error);
   const tone = value?.change == null ? '' : value.change > 0 ? 'positive' : value.change < 0 ? 'negative' : 'reference';
   const counts = rows.reduce((acc, row) => { const c = quotes.data?.[row.symbol]?.change; if (c == null) return acc; if (c > 0) acc.up++; else if (c < 0) acc.down++; else acc.flat++; return acc; }, { up: 0, down: 0, flat: 0 });
   const constituentsPending = membersQuery.isPending && (liveEnabled ? basket.isPending : false);
@@ -79,11 +80,11 @@ export function IndexPage({ code }: { code: string }) {
     <section className="panel"><div className="panel-heading"><div><h2>Biểu đồ {info.name}</h2><span className="muted">{fallback ? 'Điểm đã lưu trong hệ thống (ngày)' : `Nguồn trực tiếp ${liveSources.chart} · điểm`}</span></div>{!fallback && <div className="segments">{chartRanges.map(item => <button key={item.key} className={range === item.key ? 'selected' : ''} onClick={() => setRange(item.key)}>{item.key}</button>)}</div>}</div>
       <QueryState loading={fallback ? stored.isPending : candles.isPending} error={fallback ? stored.error : null} empty={!(fallback ? storedCandles : candles.data || []).length} retry={fallback ? stored.refetch : candles.refetch}><CandleChart candles={fallback ? storedCandles : candles.data || []} intraday={!fallback && ['1D', '5D', '1M'].includes(range)} /></QueryState>
     </section>
-    <section className="panel"><div className="panel-heading"><div><h2>Cổ phiếu thành phần · {rows.length} mã</h2><span className="muted">{membersQuery.data?.items?.length ? 'Danh sách thành viên chính thức từ hệ thống' : `Danh sách ${info.basket} từ ${liveSources.board}`}{rows.length ? ` · ${counts.up} tăng, ${counts.flat} đứng, ${counts.down} giảm` : ''}</span></div></div>
+    <section className="panel"><div className="panel-heading"><div><h2>Cổ phiếu thành phần · {rows.length} mã</h2><span className="muted">{membersQuery.data?.items?.length ? 'Danh sách thành viên chính thức từ hệ thống' : `Danh sách ${info.basket} từ ${liveSources.board}`}{rows.length ? ` · ${counts.up} tăng, ${counts.flat} đứng, ${counts.down} giảm` : ''}</span></div>{quotes.manual && liveEnabled && <button type="button" disabled={quotes.isFetching} onClick={() => void quotes.refetch()}>Cập nhật giá</button>}</div>
       <QueryState loading={constituentsPending} error={constituentsError} empty={!rows.length} retry={() => { membersQuery.refetch(); basket.refetch(); }}><PriceBoard rows={rows} quotes={quotes.data} compact /></QueryState>
     </section>
     <section className="panel"><div className="panel-heading"><div><h2>Lịch sử điểm đã lưu</h2><span className="muted">Dữ liệu canonical của hệ thống, đơn vị điểm</span></div></div>
-      <QueryState loading={stored.isPending} error={stored.error} empty={!stored.data?.items.length} retry={stored.refetch}><details><summary>{stored.data?.items.length} phiên gần nhất</summary><div className="table-scroll price-history"><table><thead><tr><th>Phiên</th><th className="number">Mở</th><th className="number">Cao</th><th className="number">Thấp</th><th className="number">Đóng</th><th className="number">KL</th><th>Nguồn</th></tr></thead><tbody>{[...(stored.data?.items || [])].reverse().map(p => <tr key={p.id}><td>{date(p.tradingDate)}</td><td className="number">{trimmed(p.open)}</td><td className="number">{trimmed(p.high)}</td><td className="number">{trimmed(p.low)}</td><td className="number">{trimmed(p.close)}</td><td className="number">{trimmed(p.volume)}</td><td>{p.sourceCode}</td></tr>)}</tbody></table></div></details></QueryState>
+      <details onToggle={event => setHistoryOpen(event.currentTarget.open)}><summary>Xem lịch sử điểm</summary><QueryState loading={stored.isPending} error={stored.error} empty={!stored.data?.items.length} retry={stored.refetch}><div className="table-scroll price-history"><table><thead><tr><th>Phiên</th><th className="number">Mở</th><th className="number">Cao</th><th className="number">Thấp</th><th className="number">Đóng</th><th className="number">KL</th><th>Nguồn</th></tr></thead><tbody>{[...(stored.data?.items || [])].reverse().map(p => <tr key={p.id}><td>{date(p.tradingDate)}</td><td className="number">{trimmed(p.open)}</td><td className="number">{trimmed(p.high)}</td><td className="number">{trimmed(p.low)}</td><td className="number">{trimmed(p.close)}</td><td className="number">{trimmed(p.volume)}</td><td>{p.sourceCode}</td></tr>)}</tbody></table></div></QueryState></details>
       <Note>Chỉ số có dữ liệu lưu trong hệ thống: VNINDEX, VN30, HNXINDEX. Chỉ số khác chỉ có nguồn trực tiếp.</Note>
     </section>
   </>;

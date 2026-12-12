@@ -23,6 +23,7 @@ async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
   return response.json();
 }
 
+const quoteBatchSize = 60;
 const symbolPattern = /^[A-Z0-9]{1,20}$/;
 
 export async function fetchLiveQuotes(symbols: string[], signal?: AbortSignal): Promise<Record<string, LiveQuote>> {
@@ -30,7 +31,12 @@ export async function fetchLiveQuotes(symbols: string[], signal?: AbortSignal): 
   const result: Record<string, LiveQuote> = {};
   if (!clean.length) return result;
   // One failing batch must not blank the whole board: keep the batches that succeeded.
-  const settled = await Promise.allSettled(chunk(clean, 60).map(group => getJson(`${boardBase}/getliststockdata/${group.join(',')}`, signal).then(parseVpsQuotes)));
+  const settled: PromiseSettledResult<LiveQuote[]>[] = [];
+  const groups = chunk(clean, quoteBatchSize);
+  for (const batch of chunk(groups, 2)) {
+    signal?.throwIfAborted();
+    settled.push(...await Promise.allSettled(batch.map(group => getJson(`${boardBase}/getliststockdata/${group.join(',')}`, signal).then(parseVpsQuotes))));
+  }
   const failed = settled.filter(item => item.status === 'rejected');
   if (failed.length === settled.length) throw (failed[0] as PromiseRejectedResult).reason;
   for (const item of settled) if (item.status === 'fulfilled') for (const row of item.value) result[row.symbol] = row;
@@ -66,17 +72,19 @@ export function livePollInterval(ms = 10_000): number | false {
   return liveEnabled && isTradingTime() ? ms : false;
 }
 
-export function useLiveQuotes(symbols: string[], intervalMs = 10_000) {
+export function useLiveQuotes(symbols: string[]) {
   const key = [...new Set(symbols)].sort();
-  return useQuery({
+  const manual = key.length > quoteBatchSize;
+  const query = useQuery({
     queryKey: ['live-quotes', key],
     enabled: liveEnabled && key.length > 0,
     staleTime: 8_000,
-    refetchInterval: () => livePollInterval(intervalMs),
-    refetchIntervalInBackground: false, retry: 1,
+    refetchInterval: () => manual ? false : livePollInterval(),
+    refetchIntervalInBackground: false, retry: manual ? false : 1,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => fetchLiveQuotes(key, signal),
   });
+  return { ...query, manual };
 }
 
 export function useLiveIndices() {

@@ -65,8 +65,7 @@ export function MarketPage() {
   const rows: BoardRow[] = useMemo(() => board === 'SYSTEM'
     ? (data?.securities || []).map(row => ({ symbol: row.symbol, exchange: row.exchange, companyName: row.companyName, stored: row }))
     : (basket.data || []).map(symbol => { const stored = tracked.get(symbol); return { symbol, exchange: stored?.exchange || basketExchange[board], companyName: stored?.companyName, stored }; }), [board, data, basket.data, tracked]);
-  const big = rows.length > 60;
-  const quotes = useLiveQuotes(rows.map(row => row.symbol), big ? 15_000 : 10_000);
+  const quotes = useLiveQuotes(rows.map(row => row.symbol));
   const liveIndices = useLiveIndices();
   const vnindex = liveIndices.data?.find(row => row.code === 'VNINDEX');
   const filtered = rows.filter(row => (row.symbol + ' ' + (row.companyName || '')).toLowerCase().includes(search.toLowerCase()));
@@ -75,11 +74,14 @@ export function MarketPage() {
   const boardDisabled = !liveEnabled && board !== 'SYSTEM';
   const listPending = board === 'SYSTEM' ? market.isPending : (liveEnabled ? basket.isPending : false);
   const listError = board === 'SYSTEM' ? market.error : (liveEnabled ? basket.error : null);
-  const isStale = open && quotes.dataUpdatedAt > 0 && (Date.now() - quotes.dataUpdatedAt > 30_000);
+  const isStale = open && !quotes.manual && quotes.dataUpdatedAt > 0 && (Date.now() - quotes.dataUpdatedAt > 30_000);
   const updateTime = quotes.dataUpdatedAt > 0 ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(quotes.dataUpdatedAt)) : null;
   useTitle(vnindex?.value != null ? `VN-Index ${fixed(vnindex.value)} ${signed(vnindex.changePercent, 2, '%')}` : 'Tổng quan thị trường');
   return <>
-    <div className="page-heading"><div><p className="eyebrow">GÓC NHÌN THỊ TRƯỜNG</p><h1>Tổng quan thị trường</h1><p>Chỉ số, bảng giá trực tiếp và độ rộng thị trường. <span className={'session-pill ' + (open ? 'open' : '')}>{sessionLabel()}{open ? ` · tự cập nhật ${big ? 15 : 10} giây` : ''}</span>{updateTime && <span className="muted" style={{ marginLeft: '8px', fontSize: '0.85rem' }}>Cập nhật lúc {updateTime}</span>}{isStale && <span className="status-chip warn" style={{ marginLeft: '6px' }}>Trễ</span>}</p></div><button disabled={market.isFetching || quotes.isFetching} onClick={() => { market.refetch(); quotes.refetch(); liveIndices.refetch(); }}><RefreshCw size={15} />Cập nhật</button></div>
+    <div className="page-heading"><div><p className="eyebrow">GÓC NHÌN THỊ TRƯỜNG</p><h1>Tổng quan thị trường</h1><p>Chỉ số, bảng giá trực tiếp và độ rộng thị trường. <span className={'session-pill ' + (open ? 'open' : '')}>{sessionLabel()}{open && liveEnabled ? quotes.manual ? ' · bấm Cập nhật để lấy giá mới' : ' · tự cập nhật giá mỗi 10 giây' : ''}</span>{updateTime && <span className="muted" style={{ marginLeft: '8px', fontSize: '0.85rem' }}>Cập nhật lúc {updateTime}</span>}{isStale && <span className="status-chip warn" style={{ marginLeft: '6px' }}>Trễ</span>}</p></div><button disabled={market.isFetching || quotes.isFetching} onClick={() => {
+      if (!liveEnabled || market.isError) void market.refetch();
+      if (liveEnabled) { if (rows.length) void quotes.refetch(); void liveIndices.refetch(); }
+    }}><RefreshCw size={15} />Cập nhật</button></div>
     <IndexStrip stored={data?.indices} />
     {vnindex?.advances != null && <section className="panel breadth-panel"><div><h2>Độ rộng HOSE</h2><span className="muted">Nguồn {liveSources.board} · {vnindex.time}</span></div><BreadthBar up={vnindex.advances} down={vnindex.declines || 0} flat={vnindex.unchanged || 0} /><div className="breadth-legend"><span className="positive">{vnindex.advances} tăng</span><span className="reference">{vnindex.unchanged} đứng giá</span><span className="negative">{vnindex.declines} giảm</span></div></section>}
     <Movers quotes={quotes.data} rows={rows} scope={boardTabs.find(t => t.key === board)?.label || ''} />
@@ -147,7 +149,7 @@ export function WatchlistPage() {
         <button disabled={quotes.isFetching || !saved.length} onClick={() => quotes.refetch()}><RefreshCw size={15} />Cập nhật</button>
       </div>
     </div>
-    <section className="panel"><div className="panel-heading"><div><h2>{saved.length} mã đang theo dõi</h2><span className="muted">Nguồn {liveSources.board} · nghìn VND</span></div><WatchlistTools /></div>
+    <section className="panel"><div className="panel-heading"><div><h2>{saved.length} mã đang theo dõi</h2><span className="muted">Nguồn {liveSources.board} · nghìn VND{quotes.manual && liveEnabled ? ' · bấm Cập nhật để lấy giá mới' : ''}</span></div><WatchlistTools /></div>
       {quotes.error && <p className="inline-alert" role="alert">{quotes.error.message}</p>}
       {saved.length ? <PriceBoard rows={rows} quotes={quotes.data} /> : <div className="state"><strong>Chưa có mã nào</strong><span>Bấm ngôi sao cạnh mã cổ phiếu để thêm vào danh sách.</span><a href="#/securities">Khám phá cổ phiếu</a></div>}
       <Note>{mode === 'ACCOUNT'

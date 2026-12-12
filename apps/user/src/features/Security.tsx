@@ -174,7 +174,7 @@ function StoredPricePanel({ symbol, exchange }: { symbol: string; exchange: stri
   const fromDate = new Date(to + 'T00:00:00Z');
   fromDate.setUTCDate(fromDate.getUTCDate() - days);
   const from = fromDate.toISOString().slice(0, 10);
-  const query = useQuery({ queryKey: ['prices', symbol, exchange, from, to, page], staleTime: 1_800_000, queryFn: ({ signal }) => apiPage<Price>('prices', [symbol], { exchange, from, to, interval: '1d', size: 500, page }, signal) });
+  const query = useQuery({ queryKey: ['prices', symbol, exchange, from, to, page], staleTime: 1_800_000, queryFn: ({ signal }) => apiPage<Price>('prices', [symbol], { exchange, from, to, interval: '1d', size: 50, page }, signal) });
   return <section className="panel"><div className="panel-heading"><div><h2>Giá đóng cửa đã lưu trong hệ thống</h2><span className="muted">Đơn vị {query.data?.items[0]?.currency || 'VND'} · có nguồn và cơ sở giá</span></div><div className="segments">{[[30, '1T'], [90, '3T'], [180, '6T'], [365, '1N']].map(([value, label]) => <button className={days === value ? 'selected' : ''} key={value} onClick={() => { setDays(Number(value)); setPage(0); }}>{label}</button>)}</div></div>
     <QueryState loading={query.isPending} error={query.error} empty={!query.data?.items.length} retry={query.refetch}>
       <PriceChart prices={query.data?.items || []} />
