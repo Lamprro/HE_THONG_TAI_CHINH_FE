@@ -90,16 +90,15 @@ export function useWatchlist() {
     onMutate: async action => {
       pendingWatchlistMutations += 1;
       await queryClient.cancelQueries({ queryKey });
+      if (action.kind === 'import') return;
       const previous = queryClient.getQueryData<WatchlistPayload>(queryKey);
       const currentItems = previous?.items ?? [];
       let nextItems = currentItems;
       if (action.kind === 'add') {
         const exists = currentItems.some(r => r.symbol === action.item.symbol && r.exchange === action.item.exchange);
         nextItems = exists ? currentItems : [...currentItems, action.item];
-      } else if (action.kind === 'remove') {
-        nextItems = currentItems.filter(r => !(r.symbol === action.item.symbol && r.exchange === action.item.exchange));
       } else {
-        nextItems = action.items;
+        nextItems = currentItems.filter(r => !(r.symbol === action.item.symbol && r.exchange === action.item.exchange));
       }
       queryClient.setQueryData<WatchlistPayload>(queryKey, {
         mode: previous?.mode ?? (token ? 'ACCOUNT' : 'GUEST'),
@@ -117,8 +116,9 @@ export function useWatchlist() {
     },
     onError: (error, _action, context) => {
       pendingWatchlistMutations = Math.max(0, pendingWatchlistMutations - 1);
-      if (pendingWatchlistMutations === 0 && context?.previous) {
-        queryClient.setQueryData(queryKey, context.previous);
+      if (pendingWatchlistMutations === 0) {
+        if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
+        void queryClient.invalidateQueries({ queryKey });
       }
       setStorageError(error instanceof Error ? error.message : 'Không thể lưu danh sách theo dõi.');
     },
@@ -138,10 +138,11 @@ export function useWatchlist() {
   }
 
   /** Replace the whole list (import). Input goes through the same validation as stored data. */
-  function replaceAll(raw: string): number {
+  async function replaceAll(raw: string): Promise<number> {
     const next = parseWatchlist(raw);
-    mutation.mutate({ kind: 'import', items: next });
-    return next.length;
+    if (!next) throw new Error('File không có mã hợp lệ.');
+    const result = await mutation.mutateAsync({ kind: 'import', items: next });
+    return result.items.length;
   }
 
   return { saved, mode, ttlDays, isLoading: query.isPending, toggle, replaceAll, storageError };

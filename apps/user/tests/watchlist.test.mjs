@@ -14,7 +14,9 @@ test('imported watchlist keeps only valid, unique symbol+exchange rows', () => {
   const rows = parseWatchlist(raw);
   assert.deepEqual(rows.map(r => r.symbol + ':' + r.exchange), ['FPT:HOSE', 'SHS:HNX']);
   assert.equal(rows[1].companyName.length, 300);
-  assert.deepEqual(parseWatchlist('{not json'), []);
-  assert.deepEqual(parseWatchlist('{"a":1}'), []);
+  assert.equal(parseWatchlist('{not json'), null);
+  assert.equal(parseWatchlist('{"a":1}'), null);
+  assert.equal(parseWatchlist('[{"symbol":"INVALID!"}]'), null);
+  assert.deepEqual(parseWatchlist('[]'), []);
   assert.equal(parseWatchlist(JSON.stringify(Array.from({ length: 150 }, (_, i) => ({ symbol: 'A' + i, exchange: 'HOSE' })))).length, 100);
 });

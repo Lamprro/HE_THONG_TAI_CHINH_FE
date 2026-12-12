@@ -95,7 +95,8 @@ export function MarketPage() {
 
 function WatchlistTools() {
   const { saved, replaceAll } = useWatchlist();
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<{ text: string; error?: boolean }>();
+  const [importing, setImporting] = useState(false);
   const exportFile = () => {
     const blob = new Blob([JSON.stringify(saved, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const link = document.createElement('a');
@@ -103,11 +104,28 @@ function WatchlistTools() {
   };
   const importFile = async (file?: File) => {
     if (!file) return;
-    if (file.size > 100_000) { setMessage('File quá lớn.'); return; }
-    const count = replaceAll(await file.text());
-    setMessage(count ? `Đã nhập ${count} mã.` : 'File không có mã hợp lệ.');
+    if (file.size > 100_000) {
+      setMessage({ text: 'File quá lớn.', error: true });
+      return;
+    }
+    setMessage(undefined);
+    setImporting(true);
+    try {
+      const count = await replaceAll(await file.text());
+      setMessage({ text: count ? `Đã nhập ${count} mã.` : 'Đã làm trống danh sách theo dõi.' });
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : 'Không thể nhập danh sách theo dõi.', error: true });
+    } finally {
+      setImporting(false);
+    }
   };
-  return <div className="toolbar"><button onClick={exportFile} disabled={!saved.length}><Download size={14} />Xuất file</button><label className="button"><Upload size={14} />Nhập file<input type="file" accept="application/json,.json" hidden onChange={event => { importFile(event.target.files?.[0]); event.target.value = ''; }} /></label>{message && <span className="muted" role="status">{message}</span>}</div>;
+  return <div className="toolbar">
+    <button onClick={exportFile} disabled={!saved.length}><Download size={14} />Xuất file</button>
+    <label className="button"><Upload size={14} />{importing ? 'Đang nhập…' : 'Nhập file'}
+      <input type="file" accept="application/json,.json" hidden disabled={importing} onChange={event => { void importFile(event.target.files?.[0]); event.target.value = ''; }} />
+    </label>
+    {message && <span className={message.error ? 'negative' : 'muted'} role={message.error ? 'alert' : 'status'}>{message.text}</span>}
+  </div>;
 }
 
 export function WatchlistPage() {
