@@ -31,23 +31,21 @@ export function IndexPage({ code }: { code: string }) {
     enabled: Boolean(info),
     staleTime: 3_600_000,
     queryFn: async ({ signal }) => {
-      let page = 0;
-      let allItems: IndexMember[] = [];
-      while (page < 5) {
-        const res = await apiPage<IndexMember>('indexMembers', [code], { size: 200, page }, signal);
-        allItems = allItems.concat(res.items || []);
-        if (!res.hasNext || !res.items || res.items.length < 200) break;
-        page++;
+      const items: IndexMember[] = [];
+      for (let page = 0; ; page++) {
+        const result = await apiPage<IndexMember>('indexMembers', [code], { size: 500, page }, signal);
+        items.push(...result.items);
+        if (!result.hasNext || !result.items.length) return items;
       }
-      return { items: allItems, total: allItems.length, page: 0, size: allItems.length, totalPages: 1, hasNext: false };
     },
   });
-  const basket = useBasket(info ? info.basket : null);
+  const needsBasket = !membersQuery.isPending && !membersQuery.data?.length;
+  const basket = useBasket(info && needsBasket ? info.basket : null);
   const market = useMarket('');
   const tracked = useMemo(() => new Map((market.data?.data.securities || []).map(row => [row.symbol, row])), [market.data]);
   const rows: BoardRow[] = useMemo(() => {
-    if (membersQuery.data?.items?.length) {
-      return membersQuery.data.items.map(m => {
+    if (membersQuery.data?.length) {
+      return membersQuery.data.map(m => {
         const stored = tracked.get(m.symbol);
         return { symbol: m.symbol, exchange: m.exchange, companyName: m.companyName || stored?.companyName, stored };
       });
@@ -68,7 +66,7 @@ export function IndexPage({ code }: { code: string }) {
   const storedCandles: Candle[] = (stored.data?.items || []).filter(p => p.open && p.high && p.low && p.close).map(p => ({ time: Date.parse(p.timestamp) / 1000, open: Number(p.open), high: Number(p.high), low: Number(p.low), close: Number(p.close), volume: Number(p.volume || 0) }));
   const tone = value?.change == null ? '' : value.change > 0 ? 'positive' : value.change < 0 ? 'negative' : 'reference';
   const counts = rows.reduce((acc, row) => { const c = quotes.data?.[row.symbol]?.change; if (c == null) return acc; if (c > 0) acc.up++; else if (c < 0) acc.down++; else acc.flat++; return acc; }, { up: 0, down: 0, flat: 0 });
-  const constituentsPending = membersQuery.isPending && (liveEnabled ? basket.isPending : false);
+  const constituentsPending = membersQuery.isPending || (needsBasket && liveEnabled && basket.isPending);
   const constituentsError = membersQuery.error && (!liveEnabled || Boolean(basket.error));
   useTitle(`${info?.name || code}${value?.value != null ? ' ' + fixed(value.value) + ' ' + signed(value.changePercent, 2, '%') : ''}`);
   if (!info) return <div className="state"><h1>Chưa hỗ trợ chỉ số {code}</h1><a href="#/market">Về tổng quan</a></div>;
@@ -80,8 +78,8 @@ export function IndexPage({ code }: { code: string }) {
     <section className="panel"><div className="panel-heading"><div><h2>Biểu đồ {info.name}</h2><span className="muted">{fallback ? 'Điểm đã lưu trong hệ thống (ngày)' : `Nguồn trực tiếp ${liveSources.chart} · điểm`}</span></div>{!fallback && <div className="segments">{chartRanges.map(item => <button key={item.key} className={range === item.key ? 'selected' : ''} onClick={() => setRange(item.key)}>{item.key}</button>)}</div>}</div>
       <QueryState loading={fallback ? stored.isPending : candles.isPending} error={fallback ? stored.error : null} empty={!(fallback ? storedCandles : candles.data || []).length} retry={fallback ? stored.refetch : candles.refetch}><CandleChart candles={fallback ? storedCandles : candles.data || []} intraday={!fallback && ['1D', '5D', '1M'].includes(range)} /></QueryState>
     </section>
-    <section className="panel"><div className="panel-heading"><div><h2>Cổ phiếu thành phần · {rows.length} mã</h2><span className="muted">{membersQuery.data?.items?.length ? 'Danh sách thành viên chính thức từ hệ thống' : `Danh sách ${info.basket} từ ${liveSources.board}`}{rows.length ? ` · ${counts.up} tăng, ${counts.flat} đứng, ${counts.down} giảm` : ''}</span></div>{quotes.manual && liveEnabled && <button type="button" disabled={quotes.isFetching} onClick={() => void quotes.refetch()}>Cập nhật giá</button>}</div>
-      <QueryState loading={constituentsPending} error={constituentsError} empty={!rows.length} retry={() => { membersQuery.refetch(); basket.refetch(); }}><PriceBoard rows={rows} quotes={quotes.data} compact /></QueryState>
+    <section className="panel"><div className="panel-heading"><div><h2>Cổ phiếu thành phần · {rows.length} mã</h2><span className="muted">{membersQuery.data?.length ? 'Danh sách thành viên chính thức từ hệ thống' : `Danh sách ${info.basket} từ ${liveSources.board}`}{rows.length ? ` · ${counts.up} tăng, ${counts.flat} đứng, ${counts.down} giảm` : ''}</span></div>{quotes.manual && liveEnabled && <button type="button" disabled={quotes.isFetching} onClick={() => void quotes.refetch()}>Cập nhật giá</button>}</div>
+      <QueryState loading={constituentsPending} error={constituentsError} empty={!rows.length} retry={() => { void membersQuery.refetch(); if (needsBasket && liveEnabled) void basket.refetch(); }}><PriceBoard rows={rows} quotes={quotes.data} compact /></QueryState>
     </section>
     <section className="panel"><div className="panel-heading"><div><h2>Lịch sử điểm đã lưu</h2><span className="muted">Dữ liệu canonical của hệ thống, đơn vị điểm</span></div></div>
       <details onToggle={event => setHistoryOpen(event.currentTarget.open)}><summary>Xem lịch sử điểm</summary><QueryState loading={stored.isPending} error={stored.error} empty={!stored.data?.items.length} retry={stored.refetch}><div className="table-scroll price-history"><table><thead><tr><th>Phiên</th><th className="number">Mở</th><th className="number">Cao</th><th className="number">Thấp</th><th className="number">Đóng</th><th className="number">KL</th><th>Nguồn</th></tr></thead><tbody>{[...(stored.data?.items || [])].reverse().map(p => <tr key={p.id}><td>{date(p.tradingDate)}</td><td className="number">{trimmed(p.open)}</td><td className="number">{trimmed(p.high)}</td><td className="number">{trimmed(p.low)}</td><td className="number">{trimmed(p.close)}</td><td className="number">{trimmed(p.volume)}</td><td>{p.sourceCode}</td></tr>)}</tbody></table></div></QueryState></details>

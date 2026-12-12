@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiPage } from '../shared/api';
 import { Sparkline } from '../shared/charts';
@@ -7,7 +7,7 @@ import { fetchDailyUsdVnd } from '../shared/macro-live';
 import { Note, QueryState } from '../shared/ui';
 import { MacroInteractiveChart } from './MacroChart';
 
-export type Series = { id: string; code: string; name: string; frequency: string; unit: string; countryCode?: string; sourceCode?: string; description?: string | null };
+export type Series = { trend?: Pick<Observation, 'date' | 'value'>[]; id: string; code: string; name: string; frequency: string; unit: string; countryCode?: string; sourceCode?: string; description?: string | null };
 export type Observation = { id: string; date: string; value: string | null; valueText: string | null; unit: string; sourceCode: string; storedAt: string };
 
 const frequencyNames: Record<string, string> = { YEARLY: 'Năm', QUARTERLY: 'Quý', MONTHLY: 'Tháng', DAILY: 'Ngày' };
@@ -18,7 +18,7 @@ const viNames: Record<string, string> = {
   VN_UNEMPLOYMENT_ILO_ESTIMATE: 'Tỷ lệ thất nghiệp (ILO, %)', VN_USD_VND_MONTH_AVG: 'Tỷ giá USD/VND (TB tháng)', VN_USD_VND_QUARTER_AVG: 'Tỷ giá USD/VND (TB quý)',
 };
 
-function useObservations(id: string, years: number) {
+function useObservations(id: string, years: number, enabled: boolean) {
   const to = tradingToday();
   const from = useMemo(() => {
     if (years >= 50) return '1980-01-01';
@@ -27,7 +27,7 @@ function useObservations(id: string, years: number) {
     return fromDate.toISOString().slice(0, 10);
   }, [to, years]);
   return useQuery({
-    queryKey: ['macro-obs', id, years],
+    queryKey: ['macro-obs', id, years, to], enabled,
     staleTime: 3_600_000,
     queryFn: ({ signal }) => apiPage<Observation>('macroObservations', [id], { from, to, size: 500 }, signal)
   });
@@ -41,8 +41,7 @@ function short(value: string | null, unit: string): string {
 }
 
 function MacroCard({ series, selected, onSelect }: { series: Series; selected: boolean; onSelect: () => void }) {
-  const obs = useObservations(series.id, 10);
-  const values = (obs.data?.items || []).filter(o => o.value !== null);
+  const values = series.trend ?? [];
   const last = values.at(-1); const prev = values.at(-2);
   const delta = last && prev ? Number(last.value) - Number(prev.value) : null;
   const displayName = viNames[series.code] || series.name;
@@ -53,12 +52,8 @@ function MacroCard({ series, selected, onSelect }: { series: Series; selected: b
     title={`${displayName} · Giá trị gần nhất: ${short(last?.value ?? null, series.unit)} (${date(last?.date)})`}
   >
     <span className="macro-name">{displayName}</span>
-    <strong>{obs.isPending ? '…' : obs.error ? '—' : short(last?.value ?? null, series.unit)}</strong>
-    {obs.error ? (
-      <small className="negative">Chưa tải được số liệu</small>
-    ) : obs.isPending ? (
-      <small className="muted">Đang tải…</small>
-    ) : (
+    <strong>{short(last?.value ?? null, series.unit)}</strong>
+    {!last ? <small className="muted">Chưa có số liệu</small> : (
       <small className={delta === null ? '' : delta > 0 ? 'positive' : delta < 0 ? 'negative' : ''}>
         {delta === null ? '—' : (delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : '') + short(String(Math.abs(delta)), series.unit)} · {date(last?.date)}
       </small>
@@ -91,10 +86,27 @@ function MacroDetail({ series }: { series: Series }) {
   const dailyConfig = DAILY_RANGES.find(item => item.key === dailyKey) || DAILY_RANGES[1];
   const useDaily = isUsdVndSeries && sourceMode === 'daily';
 
-  const obs = useObservations(series.id, years);
+  const panel = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!panel.current || !window.IntersectionObserver) {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    });
+    observer.observe(panel.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const obs = useObservations(series.id, years, visible && !useDaily);
   const dailyObs = useQuery({
     queryKey: ['macro-daily-usdvnd', dailyConfig.days],
-    enabled: useDaily,
+    enabled: visible && useDaily,
     staleTime: 300_000,
     queryFn: ({ signal }) => fetchDailyUsdVnd(dailyConfig.days, signal),
   });
@@ -107,7 +119,7 @@ function MacroDetail({ series }: { series: Series }) {
   const chartSeries = useDaily ? { ...series, frequency: 'DAILY' } : series;
   const storedModeLabel = 'Theo ' + (frequencyNames[series.frequency] || series.frequency).toLowerCase();
 
-  return <section className="panel">
+  return <section ref={panel} className="panel">
     <div className="panel-heading">
       <div>
         <h2>{viNames[series.code] || series.name}</h2>
