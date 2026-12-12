@@ -7,7 +7,7 @@ import { PaginatedTable, Pagination, usePagination } from '../../../shared/compo
 import { Badge, Drawer, Panel, QueryState } from '../../../shared/components/Ui';
 import { dateTime, duration, safeObject, safeText, safeUrl } from '../../../shared/utils/format';
 import { Records, type Row } from '../../admin/Records';
-import { jobStage, runStatuses, statusLabels, statusTone, useAdminRows, versionOutput, type DataSelection } from '../../admin/dataViews';
+import { jobStage, runStatuses, statusLabels, statusTone, useHistoryPage, type HistoryPage, versionOutput, type DataSelection } from '../../admin/dataViews';
 import { LINKED_LIMIT, useLinkedValidation, useLinkedVersions, useRunDetail, useRunInspection } from '../../dashboard/api/queries';
 import type { DataSource, DataVersion, IngestionJob, IngestionRun, RawPayload, ValidationResult } from '../../dashboard/types/dto';
 import type { Operation } from '../../operations/OperationDrawer';
@@ -51,8 +51,8 @@ export function RunDrawer({
   const legacyBuildVersion = useQuery({
     queryKey: ['run-build-version', legacyBuildVersionId],
     enabled: fallbackEnabled && !!legacyBuildVersionId,
-    queryFn: () => getJson<{ rows: { id: string; data_domain: string; status: string; version_code: string; ingestion_run_id: string }[] }>(
-      API_BASE, `/api/admin/console/data/data_versions?id=${encodeURIComponent(legacyBuildVersionId!)}&size=1`),
+    queryFn: () => getJson<HistoryPage<DataVersion>>(
+      API_BASE, `/api/admin/validation/data-versions/history?id=${encodeURIComponent(legacyBuildVersionId!)}&size=1`),
   });
 
   if (!id) return null;
@@ -64,21 +64,7 @@ export function RunDrawer({
   const rawList: RawPayload[] = insp?.rawPayloads ?? (legacyPayloads.data ?? []);
   const validationList: ValidationResult[] = insp?.validationResults ?? (legacyValidation.data ?? []);
   const versionList: DataVersion[] = insp?.versions ?? (legacyBuildVersionId
-    ? (legacyBuildVersion.data?.rows ?? []).map(item => ({
-      id: item.id,
-      dataDomain: item.data_domain,
-      versionCode: item.version_code,
-      status: item.status,
-      parentDataVersionId: null,
-      ingestionRunId: item.ingestion_run_id,
-      effectiveFrom: null,
-      effectiveTo: null,
-      rowCount: null,
-      checksumSha256: null,
-      notes: null,
-      createdAt: null,
-      activatedAt: null,
-    }))
+    ? (legacyBuildVersion.data?.content ?? [])
     : (legacyVersions.data ?? []));
   const outcome = insp?.storageOutcome;
 
@@ -340,11 +326,11 @@ export function JobRunHistory({ jobs, sources, initialJobId, onRun }: {
   }).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
   const ready = scope === 'all' || !!jobId;
   const params = new URLSearchParams();
-  if (jobId) params.set('ingestion_job_id', jobId);
+  if (jobId) params.set('ingestionJobId', jobId);
   if (status) params.set('status', status);
   if (appliedRunQuery.trim()) params.set('search', appliedRunQuery.trim());
-  const history = useAdminRows('ingestion_runs', page, size, params.toString(), { enabled: ready });
-  const total = history.data?.total ?? 0;
+  const history = useHistoryPage<RunSummary>('/api/admin/console/runs', page, size, params.toString(), ready);
+  const total = history.data?.totalElements ?? 0;
 
   return <Panel title="Lịch sử job" action={<button className="text-button" disabled={!ready || history.isFetching} onClick={() => history.refetch()}>
     <RefreshCw size={14}/> Tải lại</button>}>
@@ -373,27 +359,26 @@ export function JobRunHistory({ jobs, sources, initialJobId, onRun }: {
     {jobs.isError && <p role="alert">Không tải được danh sách job. <button className="text-button" onClick={() => jobs.refetch()}>Thử lại</button></p>}
     {term && !choices.some(job => `${job.name} ${job.code}`.toLowerCase().includes(term)) && <p className="state-empty">Không có job khớp tên hoặc mã.</p>}
     {!ready ? <p className="state-empty">Chọn một job để xem các lần chạy.</p> : <QueryState query={history}>
-      {history.data?.rows?.length ? <div className="table-scroll"><table className="ledger-table">
+      {history.data?.content?.length ? <div className="table-scroll"><table className="ledger-table">
         <thead><tr><th>Job / Nguồn</th><th>Trạng thái</th><th>Bắt đầu</th><th>Đã lấy</th><th>Đã lưu</th><th>Bỏ qua</th><th>Lỗi</th><th>Chi tiết</th></tr></thead>
-        <tbody>{history.data.rows.map(row => {
-          const job = jobsById.get(String(row.ingestion_job_id));
-          const sourceName = sourcesById.get(String(row.data_source_id)) ?? safeText(String(row.source_code ?? row.data_source_id ?? ''));
+        <tbody>{history.data.content.map(row => {
+          const job = jobsById.get(String(row.ingestionJobId));
+          const sourceName = sourcesById.get(String(row.dataSourceId)) ?? safeText(String(row.sourceCode ?? row.dataSourceId ?? ''));
           const rowStatus = String(row.status ?? '');
-          const inserted = Number(row.inserted_count ?? 0);
-          const updated = Number(row.updated_count ?? 0);
-          const skipped = row.skipped_count == null ? null : Number(row.skipped_count);
-          const req = row.request_query_params as { symbol?: string } | undefined;
+          const inserted = Number(row.insertedCount ?? 0);
+          const updated = Number(row.updatedCount ?? 0);
+          const skipped = row.skippedCount == null ? null : Number(row.skippedCount);
           return <tr key={String(row.id)}>
             <td>
               <button className="text-button ledger-job" onClick={() => onRun(String(row.id))}>{job?.name ?? 'Lượt chạy trực tiếp'}</button>
-              <small>{job ? `${jobStage(job) === 'source' ? 'Lấy nguồn' : 'Xử lý'} · ${job.code} · ${sourceName}` : sourceName}{req?.symbol ? ` · ${req.symbol}` : ''}</small>
+              <small>{job ? `${jobStage(job) === 'source' ? 'Lấy nguồn' : 'Xử lý'} · ${job.code} · ${sourceName}` : sourceName}{row.symbol ? ` · ${row.symbol}` : ''}</small>
             </td>
             <td><Badge tone={statusTone(rowStatus)}>{statusLabels[rowStatus] ?? rowStatus}</Badge></td>
-            <td>{dateTime(String(row.started_at ?? ''))}</td>
-            <td>{String(row.fetched_count ?? '—')}</td>
+            <td>{dateTime(String(row.startedAt ?? ''))}</td>
+            <td>{String(row.fetchedCount ?? '—')}</td>
             <td>{inserted + updated}{updated > 0 ? <small> (+{updated} cập nhật)</small> : null}</td>
             <td>{skipped != null && skipped > 0 ? <Badge tone="amber">{skipped}</Badge> : skipped ?? '—'}</td>
-            <td>{String(row.error_count ?? '—')}</td>
+            <td>{String(row.errorCount ?? '—')}</td>
             <td><button className="light-button" onClick={() => onRun(String(row.id))}>Mở lượt chạy</button></td>
           </tr>;
         })}</tbody>
@@ -402,3 +387,9 @@ export function JobRunHistory({ jobs, sources, initialJobId, onRun }: {
     </QueryState>}
   </Panel>;
 }
+
+type RunSummary = {
+  id: string; ingestionJobId: string | null; dataSourceId: number; sourceCode: string | null;
+  status: string; startedAt: string; symbol: string | null;
+  fetchedCount: number; insertedCount: number; updatedCount: number; skippedCount: number | null; errorCount: number;
+};

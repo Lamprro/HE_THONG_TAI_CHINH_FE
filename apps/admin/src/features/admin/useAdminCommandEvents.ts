@@ -61,6 +61,7 @@ export function useAdminCommandEvents() {
                 if (eventName === 'command-changed' && commandIdPattern.test(id)) {
                   void cache.invalidateQueries({ queryKey: ['admin-command', id], exact: true });
                   void cache.invalidateQueries({ queryKey: ['admin-rows', 'admin_commands'], type: 'inactive', refetchType: 'none' });
+                  void cache.invalidateQueries({ queryKey: ['admin-rows', '/api/admin/console/commands'], type: 'inactive', refetchType: 'none' });
                   changes.dispatchEvent(new CustomEvent('command-changed', { detail: id }));
                 }
                 eventName = '';

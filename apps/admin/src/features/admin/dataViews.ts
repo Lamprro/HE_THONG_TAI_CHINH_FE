@@ -96,3 +96,14 @@ export function useAdminRows(table: string, page: number, size: number, filter: 
     enabled: options.enabled,
   });
 }
+
+export type HistoryPage<T> = { content: T[]; totalElements: number };
+
+export function useHistoryPage<T>(path: string, page: number, size: number, filter: string, enabled = true) {
+  return useQuery({
+    queryKey: ['admin-rows', path, page, size, filter],
+    queryFn: ({ signal }) => getJson<HistoryPage<T>>(API_BASE,
+      `${path}?page=${page}&size=${size}${filter ? `&${filter}` : ''}`, signal),
+    enabled,
+  });
+}

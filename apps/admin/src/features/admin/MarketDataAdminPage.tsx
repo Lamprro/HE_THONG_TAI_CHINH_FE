@@ -1,3 +1,4 @@
+import type { Security } from '../data-scope/contracts';
 import { Pagination, usePagination } from '../../shared/components/Pagination';
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -97,18 +98,9 @@ export function MarketDataAdminPage() {
 
   // Securities lookup map to resolve UUID to ticker symbol
   const securitiesMapQuery = useQuery({
-    queryKey: ['admin-securities-map-market-data'],
-    queryFn: async ({ signal }) => {
-      const result = await getJson<{
-        rows: { id: string; symbol: string }[]; total: number;
-      }>(API_BASE, '/api/admin/console/data/securities?page=0&size=500', signal);
-      const rows = result.rows;
-      const map: Record<string, string> = {};
-      rows.forEach(s => {
-        if (s.id && s.symbol) map[s.id] = s.symbol;
-      });
-      return map;
-    },
+    queryKey: ['securities'],
+    queryFn: ({ signal }) => getJson<Security[]>(API_BASE, '/api/securities?activeOnly=false', signal),
+    select: rows => Object.fromEntries(rows.map(s => [s.id, s.symbol])),
     staleTime: 5 * 60 * 1000,
   });
 

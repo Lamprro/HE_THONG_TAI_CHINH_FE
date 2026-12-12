@@ -84,22 +84,22 @@ await page.route('**/api/**', async route => {
   if (path === '/api/data-sources') return reply([{ id: 1, code: 'VN', name: 'Source', active: true }]);
   if (path === '/api/admin/console/datasets') return reply([{ name: 'ingestion_runs', available: true, columns: ['id', 'status', 'ingestion_run_id'] }, { name: 'financial_metrics', available: true, columns: ['id', 'value'] }, { name: 'llm_validation_rounds', available: false, columns: [] }]);
   if (path === `/api/admin/console/commands/${commandId}`) { commandReads++; return reply({ ...command, status: commandReads > 1 ? 'SUCCEEDED' : 'RUNNING', result_json: { status: 'NO_CHANGE', runId: 'native-run-id' } }); }
-  if (path.endsWith('/data/admin_commands')) {
+  if (path.endsWith('/console/commands')) {
     const current = command && { ...command, status: command.status === 'FAILED' ? 'FAILED' : commandReads > 1 ? 'SUCCEEDED' : command.status };
     if (url.searchParams.get('id') === commandId) {
       rowReads++;
       assert.equal(url.searchParams.get('size'), '1');
-      assert.equal(url.searchParams.get('rowOnly'), 'true');
-      return reply({ rows: [{ id: current.id, status: current.status }] });
+      assert.equal(url.searchParams.has('rowOnly'), false);
+      return reply({ content: [{ id: current.id, status: current.status }] });
     }
     if (url.searchParams.get('size') === '500') {
       historyReads++;
       assert.equal(url.searchParams.get('page'), '0');
-      return reply({ rows: [current, { id: 'older-4', action: 'Lượt cũ 4' }], total: 501 });
+      return reply({ content: [current, { id: 'older-4', action: 'Lượt cũ 4' }], totalElements: 501 });
     }
     const statuses = url.searchParams.get('status');
     const rows = current && (!statuses || statuses.split(',').includes(current.status)) ? [current] : [];
-    return reply({ rows, total: rows.length });
+    return reply({ content: rows, totalElements: rows.length });
   }
   if (path.endsWith('/data/ingestion_runs') && url.searchParams.get('size') === '500') {
     const offset = Number(url.searchParams.get('page'));

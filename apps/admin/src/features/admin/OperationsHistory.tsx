@@ -7,7 +7,7 @@ import { Panel, QueryState } from '../../shared/components/Ui';
 import type { RunLink } from './AiRunHistory';
 import { CommandTracker } from './CommandTracker';
 import { Records, type Row } from './Records';
-import { statusLabels, tableStatuses, useAdminRows } from './dataViews';
+import { statusLabels, tableStatuses, useHistoryPage, type HistoryPage } from './dataViews';
 
 export function OperationsHistory({ onRun, onRaw, onAiRun }: {
   onRun: (id: string) => void;
@@ -19,18 +19,18 @@ export function OperationsHistory({ onRun, onRaw, onAiRun }: {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [command, setCommand] = useState<string | null>(null);
-  const data = useAdminRows('admin_commands', page, size, filter);
+  const data = useHistoryPage<Row>('/api/admin/console/commands', page, size, filter);
   const statuses = tableStatuses.admin_commands;
   const cache = useQueryClient();
   const [hasChanges, setHasChanges] = useState(false);
 
   useEffect(() => {
-    const key = ['admin-rows', 'admin_commands', page, size, filter];
+    const key = ['admin-rows', '/api/admin/console/commands', page, size, filter];
     const pending = new Map<string, AbortController>();
     const stopReconnect = onAdminCommandStreamReconnected(() => setHasChanges(true));
     const stop = onAdminCommandChanged(id => {
-      const current = cache.getQueryData<{ rows: Row[]; total: number }>(key);
-      if (!current?.rows.some(row => row.id === id) || cache.isFetching({ queryKey: key, exact: true })) {
+      const current = cache.getQueryData<HistoryPage<Row>>(key);
+      if (!current?.content.some(row => row.id === id) || cache.isFetching({ queryKey: key, exact: true })) {
         setHasChanges(true);
         return;
       }
@@ -40,14 +40,13 @@ export function OperationsHistory({ onRun, onRaw, onAiRun }: {
       const params = new URLSearchParams(filter);
       params.set('id', id);
       params.set('size', '1');
-      params.set('rowOnly', 'true');
-      void getJson<{ rows: Row[] }>(API_BASE, '/api/admin/console/data/admin_commands?' + params, controller.signal)
-        .then(({ rows: [updated] }) => {
+      void getJson<HistoryPage<Row>>(API_BASE, '/api/admin/console/commands?' + params, controller.signal)
+        .then(({ content: [updated] }) => {
           if (controller.signal.aborted) return;
           cache.setQueryData<typeof current>(key, old => old && {
             ...old,
-            rows: old.rows.flatMap(row => row.id !== id ? [row] : updated ? [{ ...row, ...updated }] : []),
-            total: !updated && old.rows.some(row => row.id === id) ? old.total - 1 : old.total,
+            content: old.content.flatMap(row => row.id !== id ? [row] : updated ? [{ ...row, ...updated }] : []),
+            totalElements: !updated && old.content.some(row => row.id === id) ? old.totalElements - 1 : old.totalElements,
           });
           if (!updated) setHasChanges(true);
         })
@@ -82,12 +81,12 @@ export function OperationsHistory({ onRun, onRaw, onAiRun }: {
       <QueryState query={data}>
         <Records
           serverPaged
-          rows={Array.isArray(data.data?.rows) ? data.data.rows : []}
+          rows={Array.isArray(data.data?.content) ? data.data.content : []}
           onRun={onRun}
           onRaw={onRaw}
           actions={row => <button className="text-button" onClick={() => setCommand(String(row.id))}>Theo dõi / xử lý</button>}
         />
-        <Pagination page={page} size={size} total={data.data?.total ?? 0} onPage={setPage} onSize={changeSize} busy={data.isFetching}/>
+        <Pagination page={page} size={size} total={data.data?.totalElements ?? 0} onPage={setPage} onSize={changeSize} busy={data.isFetching}/>
       </QueryState>
     </Panel>
     {command && <CommandTracker key={command} id={command} onRun={onRun} onCommand={setCommand} onAiRun={onAiRun}/>}

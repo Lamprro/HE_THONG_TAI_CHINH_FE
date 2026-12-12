@@ -24,7 +24,7 @@ const company = { id: 'company-1', companyCode: 'ACME', legalName: 'Acme Company
 const security = { id: 'security-1', companyId: company.id, symbol: 'FPT', exchange: 'HOSE', securityType: 'STOCK', isin: null, currency: 'VND', listedDate: null, delistedDate: null, sharesOutstanding: 1000, parValue: 10000, primary: true, active: false };
 const run = { id: '00000000-0000-0000-0000-000000000002', ingestionJobId: job.id, dataSourceId: 1, triggerType: 'MANUAL', status: 'SUCCESS', fetchedCount: 2, insertedCount: 2, updatedCount: 0, rejectedCount: 0, errorCount: 0, startedAt: '2026-10-15T00:00:00Z', finishedAt: '2026-10-15T00:01:00Z', createdAt: '2026-10-15T00:00:00Z' };
 const internalJob = { ...job, id: '00000000-0000-0000-0000-000000000018', code: 'MARKET_PRICE_BUILD', name: 'Price Build' };
-const activatedVersion = { id: 'version-3', data_domain: 'MARKET_PRICE', version_code: 'VERSION-3', status: 'ACTIVATED', ingestion_run_id: run.id };
+const activatedVersion = { id: 'version-3', dataDomain: 'MARKET_PRICE', versionCode: 'VERSION-3', status: 'ACTIVATED', ingestionRunId: run.id };
 
 await page.route('**/api/**', async route => {
   const request = route.request(), url = new URL(request.url());
@@ -34,12 +34,12 @@ await page.route('**/api/**', async route => {
   });
   if (request.method() !== 'GET') { writes.push(request.url()); await route.abort(); return; }
   const path = url.pathname;
-  const data = path === '/api/companies' ? [company] : path === '/api/securities' ? [security] : path.endsWith('/aliases') ? [{ id: 1, alias: 'Acme Legacy', aliasType: 'FORMER_NAME' }] : path === '/api/health' ? { status: 'UP', service: 'financial-data-api' } : path === '/api/data-sources' ? [source] : path === '/api/ingestion-jobs' ? [job, internalJob] : path === '/api/ingestions' ? [run] : path === `/api/ingestions/${run.id}` ? run : path === '/api/raw-payloads' ? [{ id: 'raw-1', ingestionRunId: run.id, dataSourceId: 1, contentType: 'application/json' }] : path === '/api/raw-payloads/raw-1' ? { id: 'raw-1', ingestionRunId: run.id, dataSourceId: 1, contentType: 'application/json', fetchedAt: run.createdAt, createdAt: run.createdAt, checksumSha256: 'a'.repeat(64), body: null } : path === '/api/admin/console/data/validation_results' ? { rows: [{ id: 'validation-1', validation_rule_id: '1', rule_code: 'RAW_REQUIRED', raw_payload_id: 'raw-1', ingestion_run_id: run.id, severity: 'ERROR', result_status: 'FAIL', handling_status: 'OPEN', message: 'Required field missing', observed_value: 'null', expected_value: 'value', checked_at: run.createdAt, resolved_by_user_id: null, resolved_at: null, resolution_note: 'Check source mapping' }], total: 1 } : path === '/api/admin/console/data/data_versions' ? { rows: [{ id: 'version-2', data_domain: 'MARKET_PRICE', version_code: 'VERSION-2', status: 'REJECTED', parent_data_version_id: 'version-1', ingestion_run_id: run.id, created_at: run.createdAt, activated_at: null, checksum_sha256: 'b'.repeat(64), row_count: '2' }, { id: 'version-1', version_code: 'VERSION-1', status: 'ACTIVE', parent_data_version_id: null, ingestion_run_id: run.id, created_at: run.createdAt }], total: 2 } : path === '/api/admin/validation/rules' ? [{ id: 1, code: 'RAW_REQUIRED', name: 'Required fields', dataDomain: 'MARKET_PRICE', severity: 'ERROR', ruleType: 'SCHEMA', isActive: true, ruleConfig: {}, createdAt: run.createdAt, updatedAt: run.createdAt }] : path === '/api/admin/console/data/validation_rules' ? { rows: [{ id: 1, code: 'RAW_REQUIRED', name: 'Required fields', data_domain: 'MARKET_PRICE', severity: 'ERROR', rule_type: 'SCHEMA', is_active: true, rule_config: {}, executor_key: 'RAW_REQUIRED', created_at: run.createdAt, updated_at: run.createdAt }], total: 1 } : [];
-  if (path === '/api/admin/console/data/ingestion_runs') {
-    const matched = !url.searchParams.has('ingestion_job_id') || url.searchParams.get('ingestion_job_id') === job.id;
-    return route.fulfill({ json: { total: matched ? 1 : 0, rows: matched ? [{
-      id: run.id, ingestion_job_id: job.id, data_source_id: run.dataSourceId, status: run.status,
-      started_at: run.startedAt, fetched_count: 2, inserted_count: 2, error_count: 0,
+  const data = path === '/api/companies' ? [company] : path === '/api/securities' ? [security] : path.endsWith('/aliases') ? [{ id: 1, alias: 'Acme Legacy', aliasType: 'FORMER_NAME' }] : path === '/api/health' ? { status: 'UP', service: 'financial-data-api' } : path === '/api/data-sources' ? [source] : path === '/api/ingestion-jobs' ? [job, internalJob] : path === '/api/ingestions' ? [run] : path === `/api/ingestions/${run.id}` ? run : path === '/api/raw-payloads' ? [{ id: 'raw-1', ingestionRunId: run.id, dataSourceId: 1, contentType: 'application/json' }] : path === '/api/raw-payloads/raw-1' ? { id: 'raw-1', ingestionRunId: run.id, dataSourceId: 1, contentType: 'application/json', fetchedAt: run.createdAt, createdAt: run.createdAt, checksumSha256: 'a'.repeat(64), body: null } : path === '/api/admin/validation/results/history' ? { content: [{ id: 'validation-1', validationRuleId: 1, ruleCode: 'RAW_REQUIRED', rawPayloadId: 'raw-1', ingestionRunId: run.id, severity: 'ERROR', status: 'FAIL', handlingStatus: 'OPEN', message: 'Required field missing', observedValue: 'null', expectedValue: 'value', checkedAt: run.createdAt, resolvedByUserId: null, resolvedAt: null, resolutionNote: 'Check source mapping' }], totalElements: 1 } : path === '/api/admin/validation/data-versions/history' ? { content: [{ id: 'version-2', dataDomain: 'MARKET_PRICE', versionCode: 'VERSION-2', status: 'REJECTED', parentDataVersionId: 'version-1', ingestionRunId: run.id, createdAt: run.createdAt, activatedAt: null, checksumSha256: 'b'.repeat(64), rowCount: 2 }, { id: 'version-1', versionCode: 'VERSION-1', status: 'ACTIVE', parentDataVersionId: null, ingestionRunId: run.id, createdAt: run.createdAt }], totalElements: 2 } : path === '/api/admin/validation/rules' ? [{ id: 1, code: 'RAW_REQUIRED', name: 'Required fields', dataDomain: 'MARKET_PRICE', severity: 'ERROR', ruleType: 'SCHEMA', isActive: true, ruleConfig: {}, createdAt: run.createdAt, updatedAt: run.createdAt }] : path === '/api/admin/validation/rules/history' ? { content: [{ id: 1, code: 'RAW_REQUIRED', name: 'Required fields', dataDomain: 'MARKET_PRICE', severity: 'ERROR', ruleType: 'SCHEMA', isActive: true, ruleConfig: {}, executorKey: 'RAW_REQUIRED', createdAt: run.createdAt, updatedAt: run.createdAt }], totalElements: 1 } : [];
+  if (path === '/api/admin/console/runs') {
+    const matched = !url.searchParams.has('ingestionJobId') || url.searchParams.get('ingestionJobId') === job.id;
+    return route.fulfill({ json: { totalElements: matched ? 1 : 0, content: matched ? [{
+      id: run.id, ingestionJobId: job.id, dataSourceId: run.dataSourceId, status: run.status,
+      startedAt: run.startedAt, fetchedCount: 2, insertedCount: 2, errorCount: 0,
     }] : [] }, headers: { 'Access-Control-Allow-Origin': '*' } });
   }
   if (path === '/api/admin/console/datasets') {
@@ -49,8 +49,8 @@ await page.route('**/api/**', async route => {
     assert.equal(url.searchParams.get('data_version_id'), activatedVersion.id);
     return route.fulfill({ json: { rows: [{ id: '19', symbol: 'FPT', close_price: '123456.780000', raw_payload_id: 'raw-1' }], total: 1 }, headers: { 'Access-Control-Allow-Origin': '*' } });
   }
-  if (path === '/api/admin/console/data/data_versions' && url.searchParams.get('runId') === run.id && url.searchParams.get('size') === '100') {
-    data.rows.push(activatedVersion);
+  if (path === '/api/admin/validation/data-versions/history' && url.searchParams.get('runId') === run.id && url.searchParams.get('size') === '100') {
+    data.content.push(activatedVersion);
   }
   const resolved = path === '/api/admin/validation/results' || path === '/api/admin/validation/results/open' ? [{ id: 'validation-1', validationRuleId: 1, ruleCode: 'RAW_REQUIRED', rawPayloadId: 'raw-1', ingestionRunId: run.id, severity: 'ERROR', status: 'FAIL', handlingStatus: 'OPEN', message: 'Required field missing', observedValue: 'null', expectedValue: 'value', checkedAt: run.createdAt, resolvedByUserId: null, resolvedAt: null, resolutionNote: 'Check source mapping' }] : path === '/api/admin/validation/data-versions' ? [{ id: 'version-2', dataDomain: 'MARKET_PRICE', versionCode: 'VERSION-2', status: 'REJECTED', parentDataVersionId: 'version-1', ingestionRunId: run.id, createdAt: run.createdAt, activatedAt: null, checksumSha256: 'b'.repeat(64), rowCount: 2 }, { id: 'version-1', versionCode: 'VERSION-1', status: 'ACTIVE', parentDataVersionId: null, ingestionRunId: run.id, createdAt: run.createdAt }] : data;
   await route.fulfill({ json: resolved, headers: { 'Access-Control-Allow-Origin': request.headers().origin || '*', 'Access-Control-Allow-Credentials': 'true' } });
@@ -128,7 +128,7 @@ try {
   await Promise.all([
     page.waitForRequest(request => {
       const url = new URL(request.url());
-      return url.pathname.endsWith('/data/ingestion_runs') && url.searchParams.get('ingestion_job_id') === job.id
+      return url.pathname.endsWith('/console/runs') && url.searchParams.get('ingestionJobId') === job.id
         && url.searchParams.get('status') === 'SUCCESS';
     }),
     page.getByLabel('Job', { exact: true }).selectOption(job.id),

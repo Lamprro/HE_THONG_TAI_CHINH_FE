@@ -159,7 +159,7 @@ function Dashboard({ session, onLogout, logoutPending, logoutError }: {
         <div className="management-toolbar">
           <button className="light-button" onClick={() => setOperation({ kind: 'validate-pending' })}>Validate dữ liệu chờ</button>
         </div>
-        <DataQualityPage key={`${qualityRun}-${qualityRaw}-${qualityView}`} initialTab={qualityView} rawFilter={qualityRaw} onRaw={setRawId} openIssues={issues} rules={q.rules} onSelect={setIssue} onRun={setRunId} onWorkflow={openWorkflow} onOutput={openOutput} runFilter={qualityRun} clearRunFilter={() => { setQualityRun(null); setQualityRaw(null); }}/>
+        <DataQualityPage key={`${qualityRun}-${qualityRaw}-${qualityView}`} initialTab={qualityView} rawFilter={qualityRaw} onRaw={setRawId} openIssues={issues} onSelect={setIssue} onRun={setRunId} onWorkflow={openWorkflow} onOutput={openOutput} runFilter={qualityRun} clearRunFilter={() => { setQualityRun(null); setQualityRaw(null); }}/>
       </>}
 
       {section === 'ai' && <AiOperationsPage key={aiRun?.id ?? 'ai'} onRun={setRunId} initialRun={aiRun}/>}

@@ -8,7 +8,7 @@ import { Badge, Drawer, Panel, QueryState } from '../../../shared/components/Ui'
 import { dateTime, safeText } from '../../../shared/utils/format';
 import { Records, type Row } from '../../admin/Records';
 import type { WorkflowSelection } from '../../admin/WorkflowPage';
-import { statusLabels, statusTone, tableStatuses, useAdminRows, versionOutput, type DataSelection } from '../../admin/dataViews';
+import { statusLabels, statusTone, tableStatuses, useHistoryPage, versionOutput, type DataSelection } from '../../admin/dataViews';
 import type { DataVersion, ValidationResult } from '../../dashboard/types/dto';
 import { adminApi, useAdminMutation } from '../../operations/api';
 import type { ValidationRule } from '../../operations/contracts';
@@ -18,71 +18,6 @@ const handlingOptions = ['OPEN', 'ACKNOWLEDGED', 'RESOLVED', 'IGNORED'] as const
 const domains = ['MARKET_PRICE', 'MARKET_INDEX', 'FINANCIAL_STATEMENT', 'FINANCIAL_METRIC', 'MACRO', 'NEWS_DATA', 'MARKET_FOREIGN', 'SECURITY_REFERENCE', 'LLM_OUTPUT'] as const;
 
 const severityTone = (severity: string) => ['CRITICAL', 'HIGH', 'ERROR'].includes(severity.toUpperCase()) ? 'red' : severity.toUpperCase() === 'INFO' ? 'neutral' : 'amber';
-const str = (value: unknown) => value == null ? null : String(value);
-const num = (value: unknown) => value == null || value === '' ? null : Number(value);
-
-function toValidationResult(row: Row): ValidationResult {
-  return {
-    id: String(row.id ?? ''),
-    validationRuleId: Number(row.validation_rule_id ?? row.validationRuleId ?? 0),
-    ingestionRunId: str(row.ingestion_run_id ?? row.ingestionRunId),
-    status: String(row.result_status ?? row.status ?? ''),
-    ruleCode: String(row.rule_code ?? row.ruleCode ?? ''),
-    severity: String(row.severity ?? 'INFO'),
-    handlingStatus: String(row.handling_status ?? row.handlingStatus ?? 'OPEN'),
-    observedValue: str(row.observed_value ?? row.observedValue),
-    expectedValue: str(row.expected_value ?? row.expectedValue),
-    message: str(row.message),
-    checkedAt: String(row.checked_at ?? row.checkedAt ?? ''),
-    rawPayloadId: str(row.raw_payload_id ?? row.rawPayloadId),
-    resolvedByUserId: str(row.resolved_by_user_id ?? row.resolvedByUserId),
-    resolvedAt: str(row.resolved_at ?? row.resolvedAt),
-    resolutionNote: str(row.resolution_note ?? row.resolutionNote),
-    validationTarget: str(row.validation_target ?? row.validationTarget),
-    symbol: str(row.symbol),
-  };
-}
-
-function toDataVersion(row: Row): DataVersion {
-  return {
-    id: String(row.id ?? ''),
-    dataDomain: str(row.data_domain ?? row.dataDomain),
-    versionCode: str(row.version_code ?? row.versionCode),
-    status: str(row.status),
-    parentDataVersionId: str(row.parent_data_version_id ?? row.parentDataVersionId),
-    ingestionRunId: str(row.ingestion_run_id ?? row.ingestionRunId),
-    effectiveFrom: str(row.effective_from ?? row.effectiveFrom),
-    effectiveTo: str(row.effective_to ?? row.effectiveTo),
-    rowCount: num(row.row_count ?? row.rowCount),
-    checksumSha256: str(row.checksum_sha256 ?? row.checksumSha256),
-    notes: str(row.notes),
-    createdAt: str(row.created_at ?? row.createdAt),
-    activatedAt: str(row.activated_at ?? row.activatedAt),
-    symbol: str(row.symbol),
-    buildRunId: str(row.build_run_id ?? row.buildRunId),
-    buildInserted: num(row.build_inserted ?? row.buildInserted),
-    buildUpdated: num(row.build_updated ?? row.buildUpdated),
-    buildSkipped: num(row.build_skipped ?? row.buildSkipped),
-  };
-}
-
-function toValidationRule(row: Row): ValidationRule {
-  return {
-    id: Number(row.id ?? 0),
-    code: String(row.code ?? ''),
-    name: String(row.name ?? ''),
-    dataDomain: String(row.data_domain ?? row.dataDomain ?? ''),
-    severity: String(row.severity ?? 'ERROR'),
-    ruleType: String(row.rule_type ?? row.ruleType ?? ''),
-    ruleConfig: row.rule_config ?? row.ruleConfig ?? {},
-    description: str(row.description),
-    isActive: typeof row.is_active === 'boolean' ? row.is_active : typeof row.isActive === 'boolean' ? row.isActive : null,
-    createdAt: String(row.created_at ?? row.createdAt ?? ''),
-    updatedAt: String(row.updated_at ?? row.updatedAt ?? ''),
-    executorKey: String(row.executor_key ?? row.executorKey ?? ''),
-  };
-}
-
 const refreshButton = (fetching: boolean, onRefetch: () => void) => (
   <button type="button" className="text-button" disabled={fetching} onClick={onRefetch}>
     <RefreshCw size={14}/>{fetching ? 'Đang tải…' : 'Tải lại'}
@@ -96,12 +31,12 @@ function buildValidationQuery(
 ) {
   const params = new URLSearchParams();
   if (runFilter) params.set('runId', runFilter);
-  if (rawFilter) params.set('raw_payload_id', rawFilter);
+  if (rawFilter) params.set('rawPayloadId', rawFilter);
   if (filters.search.trim()) params.set('search', filters.search.trim());
   if (filters.status) params.set('status', filters.status);
-  if (filters.target) params.set('validation_target', filters.target);
+  if (filters.target) params.set('validationTarget', filters.target);
   if (filters.severity) params.set('severity', filters.severity);
-  if (filters.handling) params.set('handling_status', filters.handling);
+  if (filters.handling) params.set('handlingStatus', filters.handling);
   return params.toString();
 }
 
@@ -112,7 +47,7 @@ function buildVersionQuery(
   const params = new URLSearchParams();
   if (runFilter) params.set('runId', runFilter);
   if (filters.search.trim()) params.set('search', filters.search.trim());
-  if (filters.domain) params.set('data_domain', filters.domain);
+  if (filters.domain) params.set('dataDomain', filters.domain);
   if (filters.status) params.set('status', filters.status);
   return params.toString();
 }
@@ -120,9 +55,9 @@ function buildVersionQuery(
 function buildRuleQuery(filters: { search: string; domain: string; severity: string; active: string }) {
   const params = new URLSearchParams();
   if (filters.search.trim()) params.set('search', filters.search.trim());
-  if (filters.domain) params.set('data_domain', filters.domain);
+  if (filters.domain) params.set('dataDomain', filters.domain);
   if (filters.severity) params.set('severity', filters.severity);
-  if (filters.active) params.set('is_active', filters.active);
+  if (filters.active) params.set('active', filters.active);
   return params.toString();
 }
 
@@ -411,7 +346,7 @@ function VersionDetailDrawer({
   </Drawer>;
 }
 
-function RulesTab({ fallbackRules }: { fallbackRules?: ValidationRule[] }) {
+function RulesTab() {
   const { page, size, setPage, changeSize } = usePagination();
   const [search, setSearch] = useState('');
   const [domain, setDomain] = useState('');
@@ -420,11 +355,9 @@ function RulesTab({ fallbackRules }: { fallbackRules?: ValidationRule[] }) {
   const [filter, setFilter] = useState('');
   const [selected, setSelected] = useState<ValidationRule | null>(null);
 
-  const data = useAdminRows('validation_rules', page, size, filter);
-  const rawRows = Array.isArray(data.data?.rows) ? data.data.rows.map(toValidationRule) : [];
-  const useFallback = !filter && page === 0 && rawRows.length === 0 && (fallbackRules?.length ?? 0) > 0;
-  const rows = useFallback ? fallbackRules! : rawRows;
-  const total = useFallback ? rows.length : (data.data?.total ?? 0);
+  const data = useHistoryPage<ValidationRule>('/api/admin/validation/rules/history', page, size, filter);
+  const rows = data.data?.content ?? [];
+  const total = data.data?.totalElements ?? 0;
 
   return <>
     <Panel title="Luật validation" note="Toàn bộ luật kiểm tra chất lượng dữ liệu (phân trang từ server)" action={refreshButton(data.isFetching, () => void data.refetch())}>
@@ -470,9 +403,8 @@ function RulesTab({ fallbackRules }: { fallbackRules?: ValidationRule[] }) {
   </>;
 }
 
-export function DataQualityPage({ openIssues, rules, onSelect, onRun, runFilter, clearRunFilter, rawFilter, onRaw, onWorkflow, onOutput, initialTab }: {
+export function DataQualityPage({ openIssues, onSelect, onRun, runFilter, clearRunFilter, rawFilter, onRaw, onWorkflow, onOutput, initialTab }: {
   openIssues?: UseQueryResult<ValidationResult[]>;
-  rules?: UseQueryResult<ValidationRule[]>;
   runFilter?: string | null;
   clearRunFilter: () => void;
   rawFilter?: string | null;
@@ -502,11 +434,11 @@ export function DataQualityPage({ openIssues, rules, onSelect, onRun, runFilter,
   const [verFilter, setVerFilter] = useState(() => buildVersionQuery(runFilter, { search: '', domain: '', status: '' }));
   const [selectedVersion, setSelectedVersion] = useState<DataVersion | null>(null);
 
-  const valQuery = useAdminRows('validation_results', valPaging.page, valPaging.size, valFilter, { enabled: tab === 'validation' });
-  const verQuery = useAdminRows('data_versions', verPaging.page, verPaging.size, verFilter, { enabled: tab === 'versions' });
+  const valQuery = useHistoryPage<ValidationResult>('/api/admin/validation/results/history', valPaging.page, valPaging.size, valFilter, tab === 'validation');
+  const verQuery = useHistoryPage<DataVersion>('/api/admin/validation/data-versions/history', verPaging.page, verPaging.size, verFilter, tab === 'versions');
 
-  const validationRows = (Array.isArray(valQuery.data?.rows) ? valQuery.data.rows : []).map(toValidationResult);
-  const versionRows = (Array.isArray(verQuery.data?.rows) ? verQuery.data.rows : []).map(toDataVersion);
+  const validationRows = valQuery.data?.content ?? [];
+  const versionRows = verQuery.data?.content ?? [];
   const linked = !!(runFilter || rawFilter);
 
   const applyValidationFilters = (overrides?: Partial<{ search: string; status: string; target: string; severity: string; handling: string }>) => {
@@ -534,7 +466,7 @@ export function DataQualityPage({ openIssues, rules, onSelect, onRun, runFilter,
       <button role="tab" aria-selected={tab === 'rules'} className={tab === 'rules' ? 'active' : ''} onClick={() => setTab('rules')}>Luật validation</button>
     </div>
 
-    {tab === 'rules' && <RulesTab fallbackRules={rules?.data}/>}
+    {tab === 'rules' && <RulesTab/>}
 
     {tab === 'validation' && (
       <Panel
@@ -594,7 +526,7 @@ export function DataQualityPage({ openIssues, rules, onSelect, onRun, runFilter,
               ))}</tbody>
             </table>
           </div> : <p className="state-empty">Không có kết quả validation khớp bộ lọc.</p>}
-          <Pagination page={valPaging.page} size={valPaging.size} total={valQuery.data?.total ?? 0} onPage={valPaging.setPage} onSize={valPaging.changeSize} busy={valQuery.isFetching}/>
+          <Pagination page={valPaging.page} size={valPaging.size} total={valQuery.data?.totalElements ?? 0} onPage={valPaging.setPage} onSize={valPaging.changeSize} busy={valQuery.isFetching}/>
         </QueryState>
       </Panel>
     )}
@@ -663,7 +595,7 @@ export function DataQualityPage({ openIssues, rules, onSelect, onRun, runFilter,
               })}</tbody>
             </table>
           </div> : <p className="state-empty">Không có phiên bản khớp bộ lọc.</p>}
-          <Pagination page={verPaging.page} size={verPaging.size} total={verQuery.data?.total ?? 0} onPage={verPaging.setPage} onSize={verPaging.changeSize} busy={verQuery.isFetching}/>
+          <Pagination page={verPaging.page} size={verPaging.size} total={verQuery.data?.totalElements ?? 0} onPage={verPaging.setPage} onSize={verPaging.changeSize} busy={verQuery.isFetching}/>
         </QueryState>
       </Panel>
     )}
