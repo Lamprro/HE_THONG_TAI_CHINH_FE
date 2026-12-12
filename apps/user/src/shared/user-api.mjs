@@ -1,6 +1,14 @@
 /** Dependency-free browser/Node client. Only public GET operations; never sends admin credentials. */
 export class UserApiError extends Error {
-  constructor(message, kind, status) { super(message); this.name = 'UserApiError'; this.kind = kind; this.status = status; }
+  constructor(message, kind, status, details) {
+    super(message);
+    this.name = 'UserApiError';
+    this.kind = kind;
+    this.status = status;
+    this.code = details?.code;
+    this.category = details?.category;
+    this.field = details?.field;
+  }
 }
 
 export const userOperations = Object.freeze({
@@ -72,7 +80,7 @@ export function createUserApi({ baseUrl, fetch: fetcher = globalThis.fetch, time
       if (response.status === 503 && data?.category === 'DB_TIMEOUT') {
         throw new UserApiError('Database query timed out.', 'DB_TIMEOUT', response.status);
       }
-      if (!response.ok) throw new UserApiError(typeof data?.message === 'string' ? data.message.slice(0, 1000) : `HTTP ${response.status}`, 'HTTP', response.status);
+      if (!response.ok) throw new UserApiError(typeof data?.message === 'string' ? data.message.slice(0, 1000) : `HTTP ${response.status}`, 'HTTP', response.status, data);
       if (data === null || typeof data !== 'object') throw new UserApiError('Expected an API object or envelope.', 'INVALID_RESPONSE', response.status);
       return data; // Preserve decimal/ID strings and nulls exactly; never coerce business values to Number.
     } catch (error) {

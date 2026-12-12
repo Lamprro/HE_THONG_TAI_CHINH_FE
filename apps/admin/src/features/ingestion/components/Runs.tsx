@@ -1,3 +1,4 @@
+import { systemMessage } from '../../../../../shared/apiMessages';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { ArrowDownUp, ArrowUpRight, ChevronRight, Copy, RefreshCw } from 'lucide-react';
@@ -144,7 +145,7 @@ export function RunDrawer({
 
       <div className="detail-section">
         <div className="eyebrow">THỰC THI</div>
-        {activeRun.errorMessage && <p className="state-error">{safeText(activeRun.errorMessage)}</p>}
+        {activeRun.errorMessage && <p className="state-error">{safeText(systemMessage(activeRun.errorMessage))}</p>}
         <p>Bắt đầu: {dateTime(activeRun.startedAt)}</p>
         <p>Kết thúc: {dateTime(activeRun.finishedAt)}</p>
         <p>Thời lượng: {duration(activeRun.startedAt, activeRun.finishedAt)}</p>
@@ -196,7 +197,7 @@ export function RunDrawer({
             <button className="mini-record mini-action" key={item.id} onClick={() => onIssue(item)}>
               <b>{item.ruleCode} · {statusLabels[item.status] ?? item.status}</b>
               <span>{item.severity} · {item.handlingStatus} · {dateTime(item.checkedAt)}</span>
-              <span>{safeText(item.message)}</span>
+              <span>{safeText(systemMessage(item.message))}</span>
             </button>
           )) : <p className="subtle">Chưa có kết quả validation cho lượt chạy này.</p>}
         </QueryState>
@@ -256,7 +257,7 @@ export function RunDrawer({
                 Đã ghi {totalWritten} dòng{outcome.outputTable ? ` vào ${outcome.outputTable}` : ''}
                 {' · '}Thêm mới {outcome.insertedCount} · Cập nhật {outcome.updatedCount} · Bỏ qua {outcomeSkipped ?? '—'}
               </strong>}
-              {outcome.skipReason && <p>{outcome.skipReason}</p>}
+              {outcome.skipReason && <p>{systemMessage(outcome.skipReason)}</p>}
             </div>
 
             {outcome.writtenPreview.length > 0 && outcome.outputTable && (

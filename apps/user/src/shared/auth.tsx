@@ -1,3 +1,4 @@
+import { apiMessage } from '../../../shared/apiMessages';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiBase } from './api';
@@ -45,7 +46,7 @@ function writeStoredToken(token: string | null) {
 async function parseErrorMessage(response: Response, fallback: string): Promise<string> {
   try {
     const data = await response.json() as { message?: string };
-    if (typeof data?.message === 'string' && data.message.trim()) return data.message;
+    return apiMessage(data, response.status, fallback);
   } catch {
     // Ignore invalid JSON body.
   }

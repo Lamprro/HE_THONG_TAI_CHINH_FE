@@ -1,3 +1,4 @@
+import { systemMessage } from '../../../../shared/apiMessages';
 import { statusTone } from './dataViews';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -94,7 +95,7 @@ export function AiRunHistory({ selection, onSelect, onResumeForecast, onRecovery
           <tbody>{runs.data?.content.map(run => <tr key={run.id}>
             <td>{tasks[run.taskCode] ?? run.taskCode}</td><td><ListTitle title={run.symbol ?? run.articleTitle ?? run.newsArticleId ?? run.id} onOpen={() => openListRun(run)}/></td>
             <td><Badge tone={statusTone(run.status)}>{statuses[run.status] ?? run.status}</Badge>
-              {run.errorMessage && <div className="subtle clamp" title={run.errorMessage}>{run.errorMessage}</div>}</td>
+              {run.errorMessage && <div className="subtle clamp" title={run.errorMessage}>{systemMessage(run.errorMessage)}</div>}</td>
             <td>{run.modelName ?? '—'}</td><td>{run.attemptCount}</td><td>{dateTime(run.createdAt)}</td>
             <td><button className="text-button" onClick={() => openListRun(run)}>Chi tiết</button></td>
           </tr>)}</tbody>
@@ -102,7 +103,7 @@ export function AiRunHistory({ selection, onSelect, onResumeForecast, onRecovery
           <thead><tr><th>Lệnh</th><th>Trạng thái</th><th>Kết quả</th><th>Tạo lúc</th><th>Thao tác</th></tr></thead>
           <tbody>{commands.data?.content.map(row => <tr key={row.id}>
             <td><ListTitle title={actions[row.action] ?? row.action} onOpen={() => setCommandId(row.id)}/></td><td><Badge tone={statusTone(row.status)}>{commandStatuses[row.status] ?? row.status}</Badge></td>
-            <td>{row.errorMessage ?? (row.outcome ? outcomes[row.outcome] ?? row.outcome : '—')}</td><td>{dateTime(row.createdAt)}</td>
+            <td>{row.errorMessage ? systemMessage(row.errorMessage) : (row.outcome ? outcomes[row.outcome] ?? row.outcome : '—')}</td><td>{dateTime(row.createdAt)}</td>
             <td><button className="text-button" onClick={() => setCommandId(row.id)}>Chi tiết</button></td>
           </tr>)}</tbody>
         </table></div>}
@@ -169,7 +170,7 @@ function AiRunDetail({ link, summary, onClose, onRecovery, onOpen }: {
         <div><dt>Thời gian</dt><dd>{dateTime(row?.created_at as string)} → {dateTime(row?.finished_at as string)}</dd></div>
         <div><dt>HTTP / Thời lượng</dt><dd>{String(row?.http_status ?? '—')} / {row?.latency_ms == null ? '—' : String(row.latency_ms) + ' ms'}</dd></div>
       </dl>
-      {row?.error_message ? <p className="state-error" role="alert">{String(row.error_message)}</p> : null}
+      {row?.error_message ? <p className="state-error" role="alert">{systemMessage(row.error_message)}</p> : null}
       <div className="toolbar">
         {retryable && <button className="primary-button" disabled={busy || !!action} onClick={() => { key.current = crypto.randomUUID(); setAction('retry'); mutation.reset(); }}>Chạy lại</button>}
         {(task === forecastTask || isNews) && ['PENDING_VALIDATION', 'SUCCESS', 'REJECTED'].includes(status) &&
@@ -200,7 +201,7 @@ function AiRunDetail({ link, summary, onClose, onRecovery, onOpen }: {
         <thead><tr><th>Luật</th><th>Kết quả</th><th>Thông báo</th><th>Thời gian</th></tr></thead>
         <tbody>{validations.map((validation, index) => <tr key={String(validation.id ?? index)}>
           <td>{String(validation.rule_code ?? '—')}</td><td>{String(validation.result_status ?? validation.status ?? '—')}</td>
-          <td>{String(validation.message ?? '—')}</td><td>{dateTime(validation.checked_at as string)}</td>
+          <td>{systemMessage(validation.message)}</td><td>{dateTime(validation.checked_at as string)}</td>
         </tr>)}</tbody>
       </PaginatedTable></div> : <p className="subtle">Chưa có kết quả kiểm tra.</p>}
       <h3>3. Ghi dữ liệu</h3>

@@ -1,3 +1,4 @@
+import { apiMessage } from '../../../../shared/apiMessages';
 import { authHeaders, authCredentials, sessionExpired } from './access';
 import { safeText } from '../utils/format';
 export let API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
@@ -25,9 +26,14 @@ export async function requestJson<T>(base: string, path: string, method = 'GET',
     const response = await fetch(`${base.replace(/\/$/, '')}${path}`, { method, redirect: 'error', signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal, credentials: authCredentials(), headers: { Accept: 'application/json', 'ngrok-skip-browser-warning': 'true', ...authHeaders(), ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) });
     if (!response.ok) {
       if (response.status === 401) sessionExpired();
-      let message = response.status === 401 ? 'Phiên quản trị đã hết hạn hoặc chưa xác thực. Hãy đăng nhập lại.' : response.status === 403 ? 'Tài khoản hiện tại không có quyền thực hiện thao tác này.' : response.status === 404 ? 'Không tìm thấy dữ liệu hoặc chức năng trên backend (HTTP 404).' : `Backend trả lỗi HTTP ${response.status}.`;
+      let message = apiMessage(null, response.status);
       let runId: string | undefined, upstreamStatus: number | undefined;
-      try { const error = await response.json(); if (response.status !== 401 && response.status !== 403 && typeof error.message === 'string') message = safeText(error.message).slice(0, 1000); if (typeof error.runId === 'string' && /^[a-f0-9-]{36}$/i.test(error.runId)) runId = error.runId; if (typeof error.upstreamStatus === 'number') upstreamStatus = error.upstreamStatus; } catch { /* Keep the safe HTTP fallback. */ }
+      try {
+        const error = await response.json();
+        message = safeText(apiMessage(error, response.status)).slice(0, 1000);
+        if (typeof error?.runId === 'string' && /^[a-f0-9-]{36}$/i.test(error.runId)) runId = error.runId;
+        if (typeof error?.upstreamStatus === 'number') upstreamStatus = error.upstreamStatus;
+      } catch { /* Keep the safe HTTP fallback. */ }
       throw new ApiError(message, 'http', response.status, runId, upstreamStatus);
     }
     if (response.status === 204 && method !== 'GET') return undefined as T;

@@ -1,3 +1,4 @@
+import { systemMessage } from '../../../../shared/apiMessages';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE, getJson, requestJson } from '../../shared/api/client';
@@ -45,7 +46,7 @@ export function CommandTracker({ id, onRun, onCommand, onAiRun }: { id: string; 
   return <Panel title="Tiến trình và kết quả" note={id} action={<button type="button" className="light-button" disabled={command.isFetching} onClick={() => void command.refetch()}>Cập nhật tiến độ</button>}><QueryState query={command}>
     <div className="toolbar"><Badge tone={data?.status === 'FAILED' || data?.status === 'UNKNOWN' ? 'red' : data?.status === 'SUCCEEDED' ? 'green' : 'neutral'}>{String(data?.status)}</Badge>{progress?.stage ? <span>Bước: {String(progress.stage)}</span> : null}{outcome && <strong>Kết quả nghiệp vụ: {outcome}</strong>}</div>
     <p>{String(data?.reason ?? '')}</p><p className="subtle">Bắt đầu {dateTime(data?.started_at as string)} · Kết thúc {dateTime(data?.finished_at as string)}</p>
-    {data?.error_message ? <p className="state-error" role="alert">{String(data.error_message)}</p> : null}
+    {data?.error_message ? <p className="state-error" role="alert">{systemMessage(data.error_message)}</p> : null}
     {['REJECTED', 'VALIDATION_BLOCKED', 'COMPLETED_WITH_REJECTIONS', 'INPUT_NOT_ELIGIBLE', 'BLOCKED'].includes(outcome) && <p className="state-error">Dữ liệu chưa hoàn tất hoặc chưa đủ điều kiện. Kiểm tra luật và nguồn; tác vụ trả kết quả không đồng nghĩa dữ liệu đã sạch.</p>}
     {onAiRun && isAiCommand ? [...aiRuns.values()].map(run => <button className="light-button" key={run.id} onClick={() => onAiRun(run)}>Xem lượt LLM {run.id.slice(0, 8)}</button>)
       : runIds.map(run => <button className="light-button" key={run} onClick={() => onRun(run)}>Mở lượt chạy {run.slice(0, 8)}</button>)}

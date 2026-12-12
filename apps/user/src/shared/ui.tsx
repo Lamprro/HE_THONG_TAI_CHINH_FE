@@ -1,3 +1,4 @@
+import { apiMessage } from '../../../shared/apiMessages';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Star } from 'lucide-react';
@@ -58,7 +59,7 @@ export function useWatchlist() {
       let msg = 'Không thể cập nhật danh sách theo dõi trên máy chủ.';
       try {
         const err = await response.json() as { message?: string };
-        if (typeof err?.message === 'string' && err.message.trim()) msg = err.message;
+        msg = apiMessage(err, response.status, msg);
       } catch { /* keep fallback */ }
       throw new Error(msg);
     }
@@ -158,18 +159,16 @@ export function Follow({ listing }: { listing: SavedListing }) {
 
 /** Vietnamese message for API client errors (kind/status come from user-api.mjs). */
 export function errorMessage(error: unknown): string {
-  const e = error as { kind?: string; status?: number; message?: string } | null;
+  const e = error as { kind?: string; status?: number; message?: string; code?: string; field?: string; category?: string } | null;
   if (!e) return 'Kiểm tra kết nối tới dịch vụ dữ liệu.';
   if (e.kind === 'NETWORK') return 'Không kết nối được máy chủ dữ liệu. Kiểm tra backend đang chạy và cấu hình CORS.';
   if (e.kind === 'TIMEOUT') return 'Máy chủ phản hồi quá lâu. Thử lại sau ít phút.';
   if (e.kind === 'INVALID_RESPONSE') return 'Máy chủ trả dữ liệu không đúng định dạng.';
   if (e.status === 404) return 'Không tìm thấy dữ liệu trong hệ thống cho lựa chọn này.';
-  if (e.status === 409) return 'Mã đang niêm yết trên nhiều sàn, hãy chọn sàn cụ thể.';
-  if (e.status === 400) return 'Tham số tra cứu chưa hợp lệ' + (e.message ? `: ${e.message}` : '.');
-  if (e.status === 422) return 'Kết quả vượt giới hạn hiển thị, hãy thu hẹp bộ lọc.';
+  if (e.kind === 'HTTP' && e.status) return apiMessage(e, e.status);
   if (e.kind === 'DB_TIMEOUT') return 'Truy vấn dữ liệu quá lâu. Vui lòng thử lại hoặc giảm số bản ghi.';
   if (e.status && e.status >= 500) return 'Máy chủ dữ liệu đang lỗi (HTTP ' + e.status + ').';
-  return e.message || 'Đã có lỗi khi tải dữ liệu.';
+  return e.message && /[À-ỹ]/.test(e.message) ? e.message : 'Đã có lỗi khi tải dữ liệu.';
 }
 
 export function QueryState({ loading, error, empty, retry, disabledMessage, children }: { loading: boolean; error: unknown; empty?: boolean; retry?: () => unknown; disabledMessage?: string; children: ReactNode }) {

@@ -1,3 +1,4 @@
+import { systemMessage } from '../../../shared/apiMessages';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link2, X } from 'lucide-react';
@@ -48,7 +49,7 @@ export function LineageDialog({ kind, symbol, exchange, id, onClose }: { kind: L
   return <div className="dialog-backdrop" role="presentation" onClick={onClose}><div className="dialog" role="dialog" aria-modal="true" aria-label="Nguồn dữ liệu" onClick={event => event.stopPropagation()}>
     <div className="panel-heading"><div><h2><Link2 size={15} /> Nguồn gốc dữ liệu</h2><span className="muted">{kind === 'statement' ? 'Báo cáo' : kind === 'metric' ? 'Chỉ số' : 'Giá'} · {id}</span></div><button className="icon-button" onClick={onClose} aria-label="Đóng"><X size={16} /></button></div>
     <QueryState loading={query.isPending} error={query.error} retry={query.refetch}><dl className="stats lineage">{fields.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{/At$|Date$|timestamp/i.test(key) && typeof value === 'string' ? `${date(value)} · ${value}` : text(value === null ? null : typeof value === 'boolean' ? String(value) : value)}</dd></div>)}</dl>{url && <p className="dialog-link"><a href={url} target="_blank" rel="noopener noreferrer">Mở nguồn gốc ↗</a></p>}</QueryState>
-    <Note>{query.data?.meta.notes?.join(' ') || 'Chỉ hiển thị projection công khai; không có raw body/header.'}</Note>
+    <Note>{query.data?.meta.notes?.map(systemMessage).join(' ') || 'Chỉ hiển thị thông tin nguồn công khai.'}</Note>
   </div></div>;
 }
 

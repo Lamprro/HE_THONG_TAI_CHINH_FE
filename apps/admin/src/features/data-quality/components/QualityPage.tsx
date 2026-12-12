@@ -1,3 +1,4 @@
+import { systemMessage } from '../../../../../shared/apiMessages';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { ArrowUpRight, ChevronRight, RefreshCw, RotateCcw, Wrench } from 'lucide-react';
@@ -134,7 +135,7 @@ export function IssuesPreview({ issues, onSelect, onViewAll }: {
         {issues.data?.slice(0, 6).map(issue => (
           <button className="record-row" key={issue.id} onClick={() => onSelect(issue)}>
             <span className="severity-dot"/>
-            <span><strong>{issue.ruleCode}</strong><small>{safeText(issue.message)}</small><em>{issue.status} · {(issue.rawPayloadId || '—')} · {dateTime(issue.checkedAt)}</em></span>
+            <span><strong>{issue.ruleCode}</strong><small>{safeText(systemMessage(issue.message))}</small><em>{issue.status} · {(issue.rawPayloadId || '—')} · {dateTime(issue.checkedAt)}</em></span>
             <Badge tone={severityTone(issue.severity)}>{issue.severity}</Badge>
           </button>
         ))}
@@ -188,7 +189,7 @@ export function ValidationDrawer({ issue, onClose, onRun, onRaw, onWorkflow }: {
       <div><span>Luật ID</span><b>{issue.validationRuleId}</b></div>
       <div><span>Raw payload ID</span><b className="break">{(issue.rawPayloadId || '—')}</b></div>
     </div>
-    <div className="detail-section"><div className="eyebrow">THÔNG BÁO</div><p>{safeText(issue.message)}</p></div>
+    <div className="detail-section"><div className="eyebrow">THÔNG BÁO</div><p>{safeText(systemMessage(issue.message))}</p></div>
     <div className="detail-section"><div className="eyebrow">GIÁ TRỊ THỰC TẾ / KỲ VỌNG</div><p>Thực tế: {safeText(issue.observedValue)}</p><p>Kỳ vọng: {safeText(issue.expectedValue)}</p></div>
     {issue.resolutionNote && <div className="detail-section"><div className="eyebrow">GHI CHÚ XỬ LÝ MỚI NHẤT</div><p>{safeText(issue.resolutionNote)}</p></div>}
     <div className="detail-section"><div className="eyebrow">BẢN GHI LIÊN QUAN</div><p>Người xử lý: {issue.resolvedByUserId || '—'}</p><p>Xử lý lúc: {dateTime(issue.resolvedAt)}</p><p className="break">Lượt chạy ID: {issue.ingestionRunId || '—'}</p></div>
@@ -389,7 +390,7 @@ function VersionDetailDrawer({
         : <p className="subtle">Version cha nằm ở trang khác; tìm theo ID trong ô tìm kiếm bên trên.</p>)}
     </div>
 
-    {version.notes && <div className="detail-section"><div className="eyebrow">GHI CHÚ</div><p>{safeText(version.notes)}</p></div>}
+    {version.notes && <div className="detail-section"><div className="eyebrow">GHI CHÚ</div><p>{safeText(systemMessage(version.notes))}</p></div>}
 
     <div className="operation-actions">
       {version.status === 'ACTIVE' && onWorkflow && (
@@ -574,7 +575,7 @@ export function DataQualityPage({ openIssues, rules, onSelect, onRun, runFilter,
                 <tr key={item.id} tabIndex={0} onClick={() => onSelect(item)} onKeyDown={e => e.key === 'Enter' && onSelect(item)}>
                   <td>
                     <strong>{item.ruleCode}{item.symbol ? ` · ${item.symbol}` : ''}</strong>
-                    <small className="clamp">{safeText(item.message)}</small>
+                    <small className="clamp">{safeText(systemMessage(item.message))}</small>
                   </td>
                   <td><Badge tone={severityTone(item.severity)}>{item.severity}</Badge></td>
                   <td><Badge tone={statusTone(item.status)}>{statusLabels[item.status] ?? item.status}</Badge></td>

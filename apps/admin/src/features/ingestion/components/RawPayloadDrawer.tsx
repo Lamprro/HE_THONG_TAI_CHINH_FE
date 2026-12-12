@@ -1,3 +1,4 @@
+import { systemMessage } from '../../../../../shared/apiMessages';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiResult } from '../../admin/Records';
@@ -23,7 +24,7 @@ export function RawPayloadDrawer({ id, onClose, onRun, onIssue, onOperation, onQ
     <div className="operation-actions">{data.entityType === 'NEWS_DATA' &&
       <button className="light-button" onClick={() => onOutput({ table: 'news_articles', exact: { raw_payload_id: data.id } })}>Xem tin đã ghi</button>}
       <button className="light-button" onClick={() => onRun(data.ingestionRunId)}>Xem lượt chạy</button><button className="light-button" onClick={() => onQuality(data.id, data.ingestionRunId)}>Xem validation của payload</button><button className="light-button" onClick={() => onVersions(data.ingestionRunId)}>Xem version của lượt chạy</button><button className="primary-button" onClick={() => onOperation({ kind: 'validate-raw', rawId: data.id })}>Chạy validation</button></div>
-    <div className="detail-section"><h3>Validation đúng payload này · tối đa {LINKED_LIMIT}</h3><QueryState query={validation} empty="Payload chưa có kết quả validation.">{validation.data?.map(result => <button className="mini-record mini-action" key={result.id} onClick={() => onIssue(result)}><b>{result.ruleCode} · {result.status}</b><span>{result.severity} · {result.handlingStatus} · {dateTime(result.checkedAt)}</span><span>{safeText(result.message)}</span></button>)}</QueryState></div>
+    <div className="detail-section"><h3>Validation đúng payload này · tối đa {LINKED_LIMIT}</h3><QueryState query={validation} empty="Payload chưa có kết quả validation.">{validation.data?.map(result => <button className="mini-record mini-action" key={result.id} onClick={() => onIssue(result)}><b>{result.ruleCode} · {result.status}</b><span>{result.severity} · {result.handlingStatus} · {dateTime(result.checkedAt)}</span><span>{safeText(systemMessage(result.message))}</span></button>)}</QueryState></div>
     <div className="detail-section"><h3>Version tạo từ lượt chạy</h3><QueryState query={versions} empty="Lượt chạy chưa tạo version dữ liệu.">{versions.data?.map(version => <div className="mini-record" key={version.id}><b>{version.versionCode || version.id} · {version.status || '—'}</b><span>Tạo {dateTime(version.createdAt)} · Kích hoạt {dateTime(version.activatedAt)}</span></div>)}</QueryState></div>
   </>}</QueryState></Drawer>;
 }

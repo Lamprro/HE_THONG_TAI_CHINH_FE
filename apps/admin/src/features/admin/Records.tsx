@@ -1,3 +1,4 @@
+import { systemMessage } from '../../../../shared/apiMessages';
 import { ListTitle, PaginatedTable } from '../../shared/components/Pagination';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -26,6 +27,7 @@ function text(key: string, value: unknown) {
   if (isStatus(key) && typeof value === 'string') return statusLabels[value] ?? value;
   if (typeof value === 'object') return Array.isArray(value) ? `${value.length} mục` : 'Chi tiết';
   if ((key.endsWith('_at') || key === 'price_timestamp') && typeof value === 'string') return dateTime(value);
+  if (key === 'message' || key === 'error_message' || key === 'notes') return safeText(systemMessage(value));
   return safeText(String(value));
 }
 function display(key: string, value: unknown) {
