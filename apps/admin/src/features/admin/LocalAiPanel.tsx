@@ -22,9 +22,8 @@ export function LocalAiPanel() {
   const cache = useQueryClient();
   const pages=usePagination();
   const jobs = useQuery({queryKey:['local-ai','suite-jobs',pages.page,pages.size], enabled:tab==='Huấn luyện',
-    queryFn:()=>getJson<{items:Job[];total:number}>(API_BASE,base+'/market-suite/training-history?page='+pages.page+'&size='+pages.size), refetchInterval:5000});
-  const job = useQuery({queryKey:['local-ai','job',selected], enabled:!!selected, queryFn:()=>getJson<Job>(API_BASE,base+'/jobs/'+selected),
-    refetchInterval:q=>['QUEUED','RUNNING'].includes(q.state.data?.status ?? '') ? 3000 : false});
+    queryFn:()=>getJson<{items:Job[];total:number}>(API_BASE,base+'/market-suite/training-history?page='+pages.page+'&size='+pages.size)});
+  const job = useQuery({queryKey:['local-ai','job',selected], enabled:!!selected, queryFn:()=>getJson<Job>(API_BASE,base+'/jobs/'+selected) });
   const schedule = useQuery({queryKey:['local-ai','auto'], queryFn:()=>getJson<Schedule>(API_BASE,base+'/auto')});
   const change = useMutation({mutationFn:(value:Schedule)=>putJson<Schedule>(API_BASE,base+'/auto',value),
     onSuccess:value=>cache.setQueryData(['local-ai','auto'],value)});
@@ -57,7 +56,7 @@ export function LocalAiPanel() {
           <button className="primary-button" disabled={train.isPending || reason.trim().length<5}>Chạy huấn luyện</button>
         </form>{(change.error || train.error) && <p role="alert">{(change.error || train.error)?.message}</p>}
       </Panel>
-      <Panel title="Lịch sử huấn luyện dự báo"><QueryState query={jobs} empty="Chưa có lượt huấn luyện.">
+      <Panel title="Lịch sử huấn luyện dự báo" action={<button type="button" className="light-button" disabled={jobs.isFetching} onClick={() => void jobs.refetch()}>Tải lại</button>}><QueryState query={jobs} empty="Chưa có lượt huấn luyện.">
         <div className="table-scroll"><table><thead><tr><th>Bắt đầu</th><th>Phạm vi</th><th>Kích hoạt</th><th>Trạng thái</th><th>Ngày chốt</th></tr></thead>
         <tbody>{jobs.data?.items.map(j=><tr key={j.id}><td><button className="text-button" onClick={()=>select(j.id)}>{dateTime(j.created_at)}</button></td>
           <td>Rổ cổ phiếu thị trường</td><td>{j.trigger==='AUTO'?'Tự động':'Thủ công'}</td>
@@ -67,6 +66,7 @@ export function LocalAiPanel() {
         {jobs.data && <Pagination {...pages} total={jobs.data.total} onPage={pages.setPage} onSize={pages.changeSize}/>}</QueryState></Panel>
     </> : tab==='Hiển thị cho người dùng' ? <PublishedForecasts onChoose={()=>setTab('Dự báo theo mã')}/> : <MarketSuitePanel screen={tab==='Đánh giá mô hình'?'evaluation':'prediction'} version={version} setVersion={setVersion}/>}
     {selected && <Drawer title="Chi tiết lượt huấn luyện" subtitle={current ? dateTime(current.created_at) : ''} onClose={()=>select('')}>
+      <button type="button" className="light-button" disabled={job.isFetching} onClick={() => void job.refetch()}>Cập nhật tiến độ</button>
       <QueryState query={job}>{current && <>
         <p><Badge tone={statusTone(current.status)}>{statusLabels[current.status] ?? current.status}</Badge>
           {' · '}{current.trigger==='AUTO'?'Tự động':'Thủ công'}{current.finished_at && ' · Kết thúc '+dateTime(current.finished_at)}</p>

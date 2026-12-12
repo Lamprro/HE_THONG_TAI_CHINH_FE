@@ -33,7 +33,6 @@ export function LocalForecastPanel({ symbol, exchange }: { symbol: string; excha
     queryFn: ({ signal, pageParam }) => apiPage<Forecast>('localForecasts', [symbol],
       { exchange, page: pageParam, size: 10 }, signal),
     getNextPageParam: last => last.hasNext ? last.page + 1 : undefined,
-    refetchInterval: 60_000,
   });
   const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = query;
   useEffect(() => {

@@ -167,6 +167,7 @@ export function errorMessage(error: unknown): string {
   if (e.status === 409) return 'Mã đang niêm yết trên nhiều sàn, hãy chọn sàn cụ thể.';
   if (e.status === 400) return 'Tham số tra cứu chưa hợp lệ' + (e.message ? `: ${e.message}` : '.');
   if (e.status === 422) return 'Kết quả vượt giới hạn hiển thị, hãy thu hẹp bộ lọc.';
+  if (e.kind === 'DB_TIMEOUT') return 'Truy vấn dữ liệu quá lâu. Vui lòng thử lại hoặc giảm số bản ghi.';
   if (e.status && e.status >= 500) return 'Máy chủ dữ liệu đang lỗi (HTTP ' + e.status + ').';
   return e.message || 'Đã có lỗi khi tải dữ liệu.';
 }

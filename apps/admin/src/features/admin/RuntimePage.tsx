@@ -38,7 +38,6 @@ export function RuntimePage({ javaLoading, javaUp }: { javaLoading: boolean; jav
   const cache = useQueryClient();
   const runtime = useQuery({
     queryKey: runtimeKey, queryFn: () => getJson<AdminRuntime>(API_BASE, '/api/admin/console/runtime'),
-    refetchInterval: 30000,
   });
   const updateSchedule = useMutation({
     mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>

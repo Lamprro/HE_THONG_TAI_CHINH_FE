@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { API_BASE, getJson } from '../../shared/api/client';
+import { onAdminCommandChanged, onAdminCommandStreamReconnected } from './useAdminCommandEvents';
 import { Pagination, usePagination } from '../../shared/components/Pagination';
 import { Panel, QueryState } from '../../shared/components/Ui';
 import type { RunLink } from './AiRunHistory';
 import { CommandTracker } from './CommandTracker';
-import { Records } from './Records';
+import { Records, type Row } from './Records';
 import { statusLabels, tableStatuses, useAdminRows } from './dataViews';
 
 export function OperationsHistory({ onRun, onRaw, onAiRun }: {
@@ -16,11 +19,50 @@ export function OperationsHistory({ onRun, onRaw, onAiRun }: {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [command, setCommand] = useState<string | null>(null);
-  const data = useAdminRows('admin_commands', page, size, filter, { refetchInterval: 5000 });
+  const data = useAdminRows('admin_commands', page, size, filter);
   const statuses = tableStatuses.admin_commands;
+  const cache = useQueryClient();
+  const [hasChanges, setHasChanges] = useState(false);
+
+  useEffect(() => {
+    const key = ['admin-rows', 'admin_commands', page, size, filter];
+    const pending = new Map<string, AbortController>();
+    const stopReconnect = onAdminCommandStreamReconnected(() => setHasChanges(true));
+    const stop = onAdminCommandChanged(id => {
+      const current = cache.getQueryData<{ rows: Row[]; total: number }>(key);
+      if (!current?.rows.some(row => row.id === id) || cache.isFetching({ queryKey: key, exact: true })) {
+        setHasChanges(true);
+        return;
+      }
+      pending.get(id)?.abort();
+      const controller = new AbortController();
+      pending.set(id, controller);
+      const params = new URLSearchParams(filter);
+      params.set('id', id);
+      params.set('size', '1');
+      params.set('rowOnly', 'true');
+      void getJson<{ rows: Row[] }>(API_BASE, '/api/admin/console/data/admin_commands?' + params, controller.signal)
+        .then(({ rows: [updated] }) => {
+          if (controller.signal.aborted) return;
+          cache.setQueryData<typeof current>(key, old => old && {
+            ...old,
+            rows: old.rows.flatMap(row => row.id !== id ? [row] : updated ? [{ ...row, ...updated }] : []),
+            total: !updated && old.rows.some(row => row.id === id) ? old.total - 1 : old.total,
+          });
+          if (!updated) setHasChanges(true);
+        })
+        .catch(() => { if (!controller.signal.aborted) setHasChanges(true); })
+        .finally(() => { if (pending.get(id) === controller) pending.delete(id); });
+    });
+    return () => {
+      stop();
+      stopReconnect();
+      pending.forEach(controller => controller.abort());
+    };
+  }, [cache, page, size, filter]);
 
   return <div className="admin-stack">
-    <Panel title="Tác vụ nền">
+    <Panel title="Tác vụ nền" action={<button type="button" className="light-button" disabled={data.isFetching} onClick={() => { setHasChanges(false); void data.refetch(); }}>Tải lại tác vụ nền</button>}>
       <form className="ledger-filters" onSubmit={e => {
         e.preventDefault();
         setPage(0);
@@ -36,6 +78,7 @@ export function OperationsHistory({ onRun, onRaw, onAiRun }: {
           <button type="button" className="light-button" onClick={() => { setQuery(''); setStatus(''); setFilter(''); setPage(0); }}>Xóa bộ lọc</button>
         </div>
       </form>
+      {hasChanges && <p className="subtle" role="status">Danh sách có thay đổi. Tải lại để cập nhật các dòng còn lại.</p>}
       <QueryState query={data}>
         <Records
           serverPaged

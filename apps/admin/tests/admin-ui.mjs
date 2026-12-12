@@ -20,9 +20,25 @@ const token = 'fixture.jwt.admin';
 const username = 'fixture-admin', password = 'fixture-password';
 const job = { id: '00000000-0000-0000-0000-000000000001', code: 'MARKET_PRICE_BUILD', name: 'Build canonical prices', datasetType: 'MARKET_PRICE', dataSourceCode: 'VN', dataSourceId: 1, active: false, maxRetries: 10, timeoutSeconds: 120, parameters: {}, createdAt: '2026-10-19T00:00:00Z' };
 const commandId = '00000000-0000-0000-0000-000000000002';
-let command, polls = 0, pythonDetailsRequests = 0, logoutAttempts = 0;
+let command, commandReads = 0, historyReads = 0, rowReads = 0, pythonDetailsRequests = 0, logoutAttempts = 0;
 let ingestionEnabled = true;
 page.on('pageerror', e => errors.push(e.message));
+await page.addInitScript(() => {
+  const fetchOther = window.fetch.bind(window);
+  window.fetch = (url, options) => {
+    if (!String(url).endsWith('/api/admin/console/commands/events')) return fetchOther(url, options);
+    if (options?.headers.Authorization !== 'Bearer fixture.jwt.admin') {
+      throw new Error('SSE did not use the Admin bearer token');
+    }
+    const stream = new ReadableStream({
+      start(controller) {
+        window.sendCommandChange = id => controller.enqueue(new TextEncoder().encode(
+          'event:command-changed\ndata:' + id + '\n\n'));
+      },
+    });
+    return Promise.resolve(new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } }));
+  };
+});
 await page.route('**/api/**', async route => {
   const request = route.request(), url = new URL(request.url()), path = url.pathname;
   const reply = (body, status = 200) => route.fulfill({ status, json: body, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,OPTIONS' } });
@@ -64,9 +80,20 @@ await page.route('**/api/**', async route => {
   if (path === '/api/ingestion-jobs') { assert.equal(url.searchParams.get('activeOnly'), 'false'); return reply([job]); }
   if (path === '/api/data-sources') return reply([{ id: 1, code: 'VN', name: 'Source', active: true }]);
   if (path === '/api/admin/console/datasets') return reply([{ name: 'ingestion_runs', available: true, columns: ['id', 'status', 'ingestion_run_id'] }, { name: 'financial_metrics', available: true, columns: ['id', 'value'] }, { name: 'llm_validation_rounds', available: false, columns: [] }]);
-  if (path === `/api/admin/console/commands/${commandId}`) { polls++; return reply({ ...command, status: polls > 1 ? 'SUCCEEDED' : 'RUNNING', result_json: { status: 'NO_CHANGE', runId: 'native-run-id' } }); }
+  if (path === `/api/admin/console/commands/${commandId}`) { commandReads++; return reply({ ...command, status: commandReads > 1 ? 'SUCCEEDED' : 'RUNNING', result_json: { status: 'NO_CHANGE', runId: 'native-run-id' } }); }
   if (path.endsWith('/data/admin_commands')) {
-    const current = command && { ...command, status: polls > 1 ? 'SUCCEEDED' : command.status };
+    const current = command && { ...command, status: command.status === 'FAILED' ? 'FAILED' : commandReads > 1 ? 'SUCCEEDED' : command.status };
+    if (url.searchParams.get('id') === commandId) {
+      rowReads++;
+      assert.equal(url.searchParams.get('size'), '1');
+      assert.equal(url.searchParams.get('rowOnly'), 'true');
+      return reply({ rows: [{ id: current.id, status: current.status }] });
+    }
+    if (url.searchParams.get('size') === '100') {
+      historyReads++;
+      const offset = Number(url.searchParams.get('page'));
+      return reply({ rows: offset === 0 ? [current] : [{ id: 'older-' + offset, action: 'Lượt cũ ' + offset }], total: 501 });
+    }
     const statuses = url.searchParams.get('status');
     const rows = current && (!statuses || statuses.split(',').includes(current.status)) ? [current] : [];
     return reply({ rows, total: rows.length });
@@ -87,7 +114,13 @@ try {
   await page.getByLabel('Mật khẩu').fill(password); await button('Đăng nhập').click();
   await button('Luồng dữ liệu').click(); await page.getByLabel('Cách xử lý', { exact: true }).selectOption('RUN_JOB'); await page.getByLabel('Workflow/job', { exact: true }).selectOption(job.id);
   await page.getByLabel('Lý do xử lý', { exact: true }).fill('Rebuild reviewed prices'); await button('Kiểm tra phạm vi').click();
-  await button('Xác nhận chạy luồng').dblclick(); await page.getByText('SUCCEEDED', { exact: true }).first().waitFor({ timeout: 10000 });
+  await button('Xác nhận chạy luồng').dblclick();
+  await page.getByText('RUNNING', { exact: true }).first().waitFor();
+  await page.waitForTimeout(2200);
+  assert.equal(commandReads, 1);
+  await button('Cập nhật tiến độ').click();
+  await page.getByText('SUCCEEDED', { exact: true }).first().waitFor();
+  assert.equal(commandReads, 2);
   assert.equal(writes.length, 1); assert.equal(writes[0].body.action, 'RUN_JOB'); assert.equal(writes[0].body.input.jobId, job.id);
   assert.match(writes[0].body.idempotencyKey, /^[a-f\d-]{36}$/); assert.equal(writes[0].body.reason, 'Rebuild reviewed prices');
   await button('Tra cứu dữ liệu').click(); await page.getByLabel('Loại dữ liệu').selectOption('ingestion_runs'); await page.getByText('12345678901234567890.125', { exact: true }).waitFor();
@@ -100,6 +133,25 @@ try {
   await button('Trang sau').click();
   await page.getByText('Batch 5', { exact: true }).waitFor();
   assert.equal(await page.getByText('Batch 4', { exact: true }).count(), 0);
+  await button('Tác vụ & lịch sử').click();
+  await button('Tác vụ nền').click();
+  await page.getByLabel('Bản ghi mỗi trang').selectOption('500');
+  const historyReload = button('Tải lại tác vụ nền');
+  await page.waitForFunction(() => [...document.querySelectorAll('button')]
+    .some(button => button.textContent === 'Tải lại tác vụ nền' && !button.disabled));
+  await page.waitForTimeout(5200);
+  assert.equal(historyReads, 5);
+  command.status = 'FAILED';
+  await page.evaluate(id => window.sendCommandChange(id), commandId);
+  const history = page.getByRole('heading', { name: 'Tác vụ nền', exact: true }).locator('xpath=ancestor::section');
+  await history.getByRole('table').getByText('Thất bại', { exact: true }).waitFor();
+  await history.getByText('Lượt cũ 4', { exact: true }).waitFor();
+  assert.equal(historyReads, 5);
+  assert.equal(rowReads, 1);
+  await historyReload.click();
+  await page.waitForFunction(() => [...document.querySelectorAll('button')]
+    .some(button => button.textContent === 'Tải lại tác vụ nền' && !button.disabled));
+  assert.equal(historyReads, 10);
   await button('Hệ thống').click();
   const runtime = page.getByRole('heading', { name: 'Kết nối dịch vụ', exact: true }).locator('xpath=ancestor::section');
   await runtime.getByText('Đã kết nối', { exact: true }).nth(2).waitFor();
@@ -140,5 +192,5 @@ try {
   await page.getByText('Đã thoát trên trình duyệt. Phiên trên máy chủ chưa được thu hồi.', { exact: true }).waitFor();
   assert.equal(logoutAttempts, 3);
   assert.deepEqual(errors, []);
-  console.log('ADMIN UI PASS: denied login, token-only memory, disabled-job command, double-submit guard, polling, exact decimals, pagination, error details, explicit catalog action, mobile and logout. All API responses are intercepted fixtures; no provider/LLM/database writes.');
+  console.log('ADMIN UI PASS: denied login, token-only memory, disabled-job command, double-submit guard, manual refresh, no periodic requests for size 500, exact decimals, pagination, error details, explicit catalog action, mobile and logout. All API responses are intercepted fixtures; no provider/LLM/database writes.');
 } finally { await browser.close(); await new Promise(r => server.close(r)); }

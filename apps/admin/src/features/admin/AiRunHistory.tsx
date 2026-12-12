@@ -58,11 +58,9 @@ export function AiRunHistory({ selection, onSelect, onResumeForecast, onRecovery
   const params = new URLSearchParams({ page: String(page), size: String(size),
     [view === 'runs' ? 'task' : 'action']: filters.task, status: filters.status, search: filters.search }).toString();
   const runs = useQuery({ queryKey: ['llm-history', params], enabled: view === 'runs',
-    queryFn: () => getJson<Page<Run>>(API_BASE, '/api/admin/llm/runs?' + params),
-    refetchInterval: q => q.state.data?.content.some(row => row.status === 'RUNNING') ? 4000 : false });
+    queryFn: () => getJson<Page<Run>>(API_BASE, '/api/admin/llm/runs?' + params) });
   const commands = useQuery({ queryKey: ['ai-command-history', params], enabled: view === 'commands',
-    queryFn: () => getJson<Page<Command>>(API_BASE, '/api/admin/console/commands/ai?' + params),
-    refetchInterval: q => q.state.data?.content.some(row => ['QUEUED', 'RUNNING'].includes(row.status)) ? 3000 : false });
+    queryFn: () => getJson<Page<Command>>(API_BASE, '/api/admin/console/commands/ai?' + params) });
   const list = view === 'runs' ? runs : commands;
   const selected = runs.data?.content.find(run => run.id === selection?.id);
   const command = useCommand(commandId);
@@ -132,8 +130,7 @@ function AiRunDetail({ link, summary, onClose, onRecovery, onOpen }: {
   const key = useRef('');
   const sending = useRef(false);
   const detail = useQuery({ queryKey: ['llm-history-detail', link.id], queryFn: () =>
-    getJson<Row>(API_BASE, '/api/admin/llm/runs/' + encodeURIComponent(link.id)),
-    refetchInterval: q => q.state.data?.status === 'RUNNING' ? 3000 : false });
+    getJson<Row>(API_BASE, '/api/admin/llm/runs/' + encodeURIComponent(link.id)) });
   const row = detail.data;
   const task = String(row?.task_code ?? link.task ?? '');
   const status = String(row?.status ?? '');

@@ -4,12 +4,12 @@ import type { JavaHealth, DataSource, IngestionJob, IngestionRun, RawPayload, Va
 import type { ValidationRule } from '../../operations/contracts';
 export type DashboardSection = 'overview' | 'jobs' | 'runs' | 'quality' | 'other';
 export function useDashboardQueries(section: DashboardSection) {
-  const javaHealth = useQuery({ queryKey: ['java-health'], queryFn: () => getHealth<JavaHealth>(API_BASE, '/api/health'), refetchInterval: 45000 });
-  const jobs = useQuery({ queryKey: ['jobs'], queryFn: () => getJson<IngestionJob[]>(API_BASE, '/api/ingestion-jobs?activeOnly=false'), enabled: ['overview', 'jobs', 'runs'].includes(section), staleTime: 5 * 60000, refetchInterval: 5 * 60000 });
-  const sources = useQuery({ queryKey: ['sources'], queryFn: () => getJson<DataSource[]>(API_BASE, '/api/data-sources'), enabled: ['overview', 'jobs', 'runs'].includes(section), staleTime: 5 * 60000, refetchInterval: 5 * 60000 });
+  const javaHealth = useQuery({ queryKey: ['java-health'], queryFn: () => getHealth<JavaHealth>(API_BASE, '/api/health') });
+  const jobs = useQuery({ queryKey: ['jobs'], queryFn: () => getJson<IngestionJob[]>(API_BASE, '/api/ingestion-jobs?activeOnly=false'), enabled: ['overview', 'jobs', 'runs'].includes(section), staleTime: 5 * 60000 });
+  const sources = useQuery({ queryKey: ['sources'], queryFn: () => getJson<DataSource[]>(API_BASE, '/api/data-sources'), enabled: ['overview', 'jobs', 'runs'].includes(section), staleTime: 5 * 60000 });
   // Jobs also loads the 20-run sample so job/source drawers can link related runs.
-  const runs = useQuery({ queryKey: ['runs'], queryFn: () => getJson<IngestionRun[]>(API_BASE, '/api/ingestions?limit=20'), enabled: ['overview', 'runs', 'jobs'].includes(section), refetchInterval: 45000 });
-  const openIssues = useQuery({ queryKey: ['open-issues'], queryFn: () => getJson<ValidationResult[]>(API_BASE, '/api/admin/validation/results/open?limit=50'), enabled: section === 'overview', refetchInterval: 90000 });
+  const runs = useQuery({ queryKey: ['runs'], queryFn: () => getJson<IngestionRun[]>(API_BASE, '/api/ingestions?limit=20'), enabled: ['overview', 'runs', 'jobs'].includes(section) });
+  const openIssues = useQuery({ queryKey: ['open-issues'], queryFn: () => getJson<ValidationResult[]>(API_BASE, '/api/admin/validation/results/open?limit=50'), enabled: section === 'overview' });
   const results = useQuery({ queryKey: ['results'], queryFn: () => getJson<ValidationResult[]>(API_BASE, '/api/admin/validation/results?limit=50'), enabled: false });
   const versions = useQuery({ queryKey: ['versions'], queryFn: () => getJson<DataVersion[]>(API_BASE, '/api/admin/validation/data-versions?limit=50'), enabled: false });
   const rules = useQuery({ queryKey: ['rules'], queryFn: () => getJson<ValidationRule[]>(API_BASE, '/api/admin/validation/rules'), enabled: false });

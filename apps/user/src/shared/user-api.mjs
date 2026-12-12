@@ -51,7 +51,7 @@ function queryString(query) {
   return result;
 }
 
-export function createUserApi({ baseUrl, fetch: fetcher = globalThis.fetch, timeoutMs = 8000 }) {
+export function createUserApi({ baseUrl, fetch: fetcher = globalThis.fetch, timeoutMs = 30000 }) {
   const root = apiRoot(baseUrl);
   if (typeof fetcher !== 'function' || !Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000) throw new TypeError('A fetch function and timeoutMs between 1 and 120000 are required.');
   async function request(path, query, options = {}) {
@@ -68,6 +68,9 @@ export function createUserApi({ baseUrl, fetch: fetcher = globalThis.fetch, time
       const text = await response.text(); let data;
       try { data = JSON.parse(text); } catch {
         throw new UserApiError(response.ok ? 'The API returned an empty or invalid JSON response.' : `HTTP ${response.status}`, response.ok ? 'INVALID_RESPONSE' : 'HTTP', response.status);
+      }
+      if (response.status === 503 && data?.category === 'DB_TIMEOUT') {
+        throw new UserApiError('Database query timed out.', 'DB_TIMEOUT', response.status);
       }
       if (!response.ok) throw new UserApiError(typeof data?.message === 'string' ? data.message.slice(0, 1000) : `HTTP ${response.status}`, 'HTTP', response.status);
       if (data === null || typeof data !== 'object') throw new UserApiError('Expected an API object or envelope.', 'INVALID_RESPONSE', response.status);

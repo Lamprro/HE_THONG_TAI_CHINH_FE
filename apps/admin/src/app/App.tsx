@@ -29,6 +29,7 @@ import { ActiveCommandsBanner } from '../features/admin/ActiveCommandsBanner';
 import { CommandTracker } from '../features/admin/CommandTracker';
 import type { DataSelection } from '../features/admin/dataViews';
 import { SystemSummary } from '../features/admin/SystemSummary';
+import { useAdminCommandEvents } from '../features/admin/useAdminCommandEvents';
 
 type HistoryKind = 'runs' | 'commands';
 const historyTabs: [HistoryKind, string][] = [['runs', 'Lịch sử job'], ['commands', 'Tác vụ nền']];
@@ -64,6 +65,7 @@ function Dashboard({ session, onLogout, logoutPending, logoutError }: {
   const [qualityRaw, setQualityRaw] = useState<string | null>(null);
   const [qualityRun, setQualityRun] = useState<string | null>(null);
   const [trackedCommand, setTrackedCommand] = useState<string | null>(null);
+  useAdminCommandEvents();
   const queryClient = useQueryClient();
   const view: DashboardSection = section === 'overview' || section === 'jobs' || section === 'quality' ? section
     : section === 'history' && historyKind === 'runs' ? 'runs' : 'other';

@@ -7,16 +7,16 @@ import { dateTime, safeObject } from '../../shared/utils/format';
 import type { RunLink } from './AiRunHistory';
 
 const finished = (status: unknown) => !['QUEUED', 'RUNNING'].includes(String(status));
-/** Polls one durable command; when it finishes while watched, data views are refreshed because the native work may have written runs, versions or master data. */
 export function useCommand(id: string | null | undefined) {
   const client = useQueryClient();
-  const query = useQuery({ queryKey: ['admin-command', id], queryFn: () => getJson<Row>(API_BASE, `/api/admin/console/commands/${encodeURIComponent(id!)}`), enabled: !!id,
-    refetchInterval: q => q.state.data && !finished(q.state.data.status) ? 2000 : false });
+  const query = useQuery({ queryKey: ['admin-command', id], queryFn: () => getJson<Row>(API_BASE, `/api/admin/console/commands/${encodeURIComponent(id!)}`), enabled: !!id });
   const status = query.data?.status; const previous = useRef<{id: typeof id; status: unknown} | null>(null);
   useEffect(() => {
     const before = previous.current; previous.current = { id, status };
-    if (status !== undefined && finished(status) && (before?.id !== id || before?.status !== status))
-      void client.invalidateQueries({ predicate: q => q.queryKey[0] !== 'admin-command' });
+    if (before && before.id === id && before.status !== undefined && !finished(before.status)
+      && status !== undefined && finished(status)) {
+      void client.invalidateQueries({ predicate: q => q.queryKey[0] !== 'admin-command', refetchType: 'none' });
+    }
   }, [id, status, client]);
   return query;
 }
@@ -25,7 +25,7 @@ export function CommandTracker({ id, onRun, onCommand, onAiRun }: { id: string; 
   const [reason, setReason] = useState(''); const [review, setReview] = useState<string | null>(null);
   const key = useRef(crypto.randomUUID()); const sending = useRef(false); const client = useQueryClient();
   const command = useCommand(id);
-  const mutation = useMutation({ retry: false, mutationFn: async () => requestJson<Row>(API_BASE, `/api/admin/console/commands/${encodeURIComponent(id)}/${review}`, 'POST', { reason, reviewed: true, idempotencyKey: key.current }), onSuccess: value => { setReview(null); if (value.id !== id) onCommand(String(value.id)); void client.invalidateQueries(); } });
+  const mutation = useMutation({ retry: false, mutationFn: async () => requestJson<Row>(API_BASE, `/api/admin/console/commands/${encodeURIComponent(id)}/${review}`, 'POST', { reason, reviewed: true, idempotencyKey: key.current }), onSuccess: value => { setReview(null); if (value.id !== id) onCommand(String(value.id)); void command.refetch(); void client.invalidateQueries({ queryKey: ['active-admin-commands'] }); } });
   const data = command.data;
   const progress = data?.progress_json as Row | undefined; const result = data?.result_json as Row | undefined;
   const runIds = [...new Set([progress?.sourceRunId, result?.sourceRunId, result?.runId, (result?.execution as Row | undefined)?.runId, (result?.build as Row | undefined)?.runId].filter((v): v is string => typeof v === 'string'))];
@@ -42,7 +42,7 @@ export function CommandTracker({ id, onRun, onCommand, onAiRun }: { id: string; 
   }
   const outcome = String(typeof result?.eligible === 'boolean' ? result.eligible ? 'READY_FOR_EXECUTION' : 'INPUT_NOT_ELIGIBLE' : result?.status ?? (result?.build as Row | undefined)?.status ?? '');
   const execute = async () => { if (sending.current || !reason.trim()) return; sending.current = true; try { await mutation.mutateAsync(); } catch { /* Retain key for uncertain transport outcomes. */ } finally { sending.current = false; } };
-  return <Panel title="Tiến trình và kết quả" note={id}><QueryState query={command}>
+  return <Panel title="Tiến trình và kết quả" note={id} action={<button type="button" className="light-button" disabled={command.isFetching} onClick={() => void command.refetch()}>Cập nhật tiến độ</button>}><QueryState query={command}>
     <div className="toolbar"><Badge tone={data?.status === 'FAILED' || data?.status === 'UNKNOWN' ? 'red' : data?.status === 'SUCCEEDED' ? 'green' : 'neutral'}>{String(data?.status)}</Badge>{progress?.stage ? <span>Bước: {String(progress.stage)}</span> : null}{outcome && <strong>Kết quả nghiệp vụ: {outcome}</strong>}</div>
     <p>{String(data?.reason ?? '')}</p><p className="subtle">Bắt đầu {dateTime(data?.started_at as string)} · Kết thúc {dateTime(data?.finished_at as string)}</p>
     {data?.error_message ? <p className="state-error" role="alert">{String(data.error_message)}</p> : null}

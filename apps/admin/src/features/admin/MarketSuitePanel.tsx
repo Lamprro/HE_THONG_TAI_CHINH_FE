@@ -130,8 +130,7 @@ function Forecasts({version,tasks,versionLabel}:{version:string; tasks:string[];
     staleTime:300000});
   const calls = useQuery({queryKey:['local-ai','calls',filter,pages.page,pages.size],
     queryFn:()=>getJson<{total:number;items:{id:number;version:string;ticker:string;status:string;started_at:string;cutoff?:string;tasks:string[];error?:string}[]}>(
-      API_BASE,base+'/calls?page='+pages.page+'&size='+pages.size+'&ticker='+encodeURIComponent(filter)),
-    refetchInterval:5000});
+      API_BASE,base+'/calls?page='+pages.page+'&size='+pages.size+'&ticker='+encodeURIComponent(filter))});
   const result=prediction.data?.results.find(r=>r.ticker===ticker);
   return <section><h3>Dự báo của từng mã</h3>
     <QueryState query={report}>{report.data && <>
@@ -148,7 +147,7 @@ function Forecasts({version,tasks,versionLabel}:{version:string; tasks:string[];
           <td>{String(r.target_period ?? '—')}</td><td>{predictionValue(r)}</td></tr>)}</tbody></table></div>}</QueryState>
       <ForecastVisibility key={version+ticker} url={url} ticker={ticker}/>
     </>}
-    <h3>Lịch sử gọi dự báo</h3>
+    <div className="toolbar"><h3>Lịch sử gọi dự báo</h3><button type="button" className="light-button" disabled={calls.isFetching} onClick={() => void calls.refetch()}>Tải lại</button></div>
     <label>Lọc theo mã<input value={filter} maxLength={12} onChange={e=>{setFilter(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''));pages.setPage(0);}}/></label>
     <QueryState query={calls}>{calls.data && <>
       <div className="table-scroll"><table><thead><tr><th>Thời điểm gọi</th><th>Mã và công ty</th><th>Phiên bản</th><th>Trạng thái</th><th>Tác vụ</th></tr></thead>
@@ -167,7 +166,7 @@ export function MarketSuitePanel({screen,version,setVersion}:{screen:'evaluation
   const [task, setTask] = useState('');
   const [action, setAction] = useState<keyof typeof actions | ''>('');
   const [reason, setReason] = useState('');
-  const versions = useQuery({queryKey:['local-ai','market-suite',version],queryFn:()=>getJson<Version[]>(API_BASE,base+'?version='+encodeURIComponent(version)),refetchInterval:15000});
+  const versions = useQuery({queryKey:['local-ai','market-suite',version],queryFn:()=>getJson<Version[]>(API_BASE,base+'?version='+encodeURIComponent(version))});
   function versionLabel(id:string) {
     const entry=versions.data?.find(v=>v.id===id);
     return id==='market-v2-20261023'?'Gói gốc · 23/10/2026':entry?'Gói · '+dateTime(entry.created_at ?? entry.snapshot_time):'Gói lưu trữ';
@@ -180,7 +179,7 @@ export function MarketSuitePanel({screen,version,setVersion}:{screen:'evaluation
     queryFn:()=>getJson<Row[]>(API_BASE,url+'/events')});
   const operate = useMutation({mutationFn:()=>postJson(API_BASE,url+'/'+action,{reason:reason.trim()}),
     onSuccess:()=>{setReason(''); setAction(''); void cache.invalidateQueries({queryKey:['local-ai']});}});
-  return <Panel title="Gói dự báo thị trường"><QueryState query={versions}>{!item && versions.data && <p>{version?'Phiên bản đã chọn chưa có trong danh sách.':'Chưa có gói dự báo.'}
+  return <Panel title="Gói dự báo thị trường" action={<button type="button" className="light-button" disabled={versions.isFetching} onClick={() => void versions.refetch()}>Tải lại</button>}><QueryState query={versions}>{!item && versions.data && <p>{version?'Phiên bản đã chọn chưa có trong danh sách.':'Chưa có gói dự báo.'}
     {version && <button className="text-button" onClick={()=>setVersion('')}>Xem gói gần nhất</button>}</p>}{item && <>
     <div className="ledger-filters"><label>Phiên bản<select value={item.id} onChange={e=>{
       setVersion(e.target.value);setTask('');setAction('');setReason('');operate.reset();

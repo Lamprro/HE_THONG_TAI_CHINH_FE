@@ -12,17 +12,17 @@ export function setApiBase(value: string) {
 }
 
 // Java proxies some checks to the Python adapter; a cold adapter call can take ~8s, so GETs get headroom.
-const GET_TIMEOUT_MS = 20000;
+const GET_TIMEOUT_MS = 30000;
 
 export class ApiError extends Error {
   constructor(message: string, public kind: 'http' | 'network' | 'timeout' | 'empty', public status?: number, public runId?: string, public upstreamStatus?: number) { super(message); }
 }
 
-export async function requestJson<T>(base: string, path: string, method = 'GET', payload?: unknown): Promise<T> {
+export async function requestJson<T>(base: string, path: string, method = 'GET', payload?: unknown, signal?: AbortSignal): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), method === 'GET' ? GET_TIMEOUT_MS : 180000);
   try {
-    const response = await fetch(`${base.replace(/\/$/, '')}${path}`, { method, redirect: 'error', signal: controller.signal, credentials: authCredentials(), headers: { Accept: 'application/json', 'ngrok-skip-browser-warning': 'true', ...authHeaders(), ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) });
+    const response = await fetch(`${base.replace(/\/$/, '')}${path}`, { method, redirect: 'error', signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal, credentials: authCredentials(), headers: { Accept: 'application/json', 'ngrok-skip-browser-warning': 'true', ...authHeaders(), ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) });
     if (!response.ok) {
       if (response.status === 401) sessionExpired();
       let message = response.status === 401 ? 'Phiên quản trị đã hết hạn hoặc chưa xác thực. Hãy đăng nhập lại.' : response.status === 403 ? 'Tài khoản hiện tại không có quyền thực hiện thao tác này.' : response.status === 404 ? 'Không tìm thấy dữ liệu hoặc chức năng trên backend (HTTP 404).' : `Backend trả lỗi HTTP ${response.status}.`;
@@ -42,7 +42,7 @@ export async function requestJson<T>(base: string, path: string, method = 'GET',
     throw new ApiError(method === 'GET' ? 'Không kết nối được backend Java. Kiểm tra server đang chạy và cấu hình CORS.' : 'Mất kết nối, chưa rõ kết quả thao tác. Tải lại lịch sử trước khi thử lại.', 'network');
   } finally { window.clearTimeout(timer); }
 }
-export const getJson = <T>(base: string, path: string) => requestJson<T>(base, path);
+export const getJson = <T>(base: string, path: string, signal?: AbortSignal) => requestJson<T>(base, path, 'GET', undefined, signal);
 export const postJson = <T>(base: string, path: string, payload?: unknown) => requestJson<T>(base, path, 'POST', payload);
 export const putJson = <T>(base: string, path: string, payload?: unknown) => requestJson<T>(base, path, 'PUT', payload);
 export const patchJson = <T>(base: string, path: string, payload?: unknown) => requestJson<T>(base, path, 'PATCH', payload);

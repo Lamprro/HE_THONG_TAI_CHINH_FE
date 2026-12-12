@@ -93,15 +93,19 @@ export async function fetchAdminPage<T>(page: number, size: number, fetchPage: (
   const start = page * (size / limit);
   const first = await fetchPage(start, limit);
   const remaining = Math.min(size / limit - 1, Math.max(0, Math.ceil(first.total / limit) - start - 1));
-  const extra = await Promise.all(Array.from({ length: remaining }, (_, i) => fetchPage(start + i + 1, limit)));
-  return { rows: first.rows.concat(extra.flatMap(result => result.rows)), total: first.total };
+  const rows = [...first.rows];
+  for (let offset = 1; offset <= remaining; offset++) {
+    const next = await fetchPage(start + offset, limit);
+    rows.push(...next.rows);
+  }
+  return { rows, total: first.total };
 }
 
-export function useAdminRows(table: string, page: number, size: number, filter: string, options: { enabled?: boolean; refetchInterval?: number } = {}) {
+export function useAdminRows(table: string, page: number, size: number, filter: string, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ['admin-rows', table, page, size, filter],
-    queryFn: () => fetchAdminPage(page, size, (offset, limit) => getJson<{ rows: Row[]; total: number }>(API_BASE,
-      `/api/admin/console/data/${table}?page=${offset}&size=${limit}${filter ? `&${filter}` : ''}`)),
-    enabled: options.enabled, refetchInterval: options.refetchInterval,
+    queryFn: ({ signal }) => fetchAdminPage(page, size, (offset, limit) => getJson<{ rows: Row[]; total: number }>(API_BASE,
+      `/api/admin/console/data/${table}?page=${offset}&size=${limit}${filter ? `&${filter}` : ''}`, signal)),
+    enabled: options.enabled,
   });
 }

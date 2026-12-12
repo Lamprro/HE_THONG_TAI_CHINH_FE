@@ -13,7 +13,7 @@ export function QueryState({ query, empty = 'Không có bản ghi.', children }:
   if (query.isPending) return <div className="skeleton-stack" aria-label="Đang tải"><div/><div/><div/></div>;
   if (query.isError && !query.data) return <div className="state-error" role="alert"><strong>Không tải được dữ liệu</strong><span>{query.error.message}</span><button className="light-button" onClick={() => query.refetch()}>Thử lại</button></div>;
   if (Array.isArray(query.data) && query.data.length === 0) return <div className="state-empty">{empty}</div>;
-  return <>{query.isFetching && <div className="refresh-note" role="status">Đang làm mới… tạm hiển thị dữ liệu đã tải trước đó</div>}{children}</>;
+  return <>{query.isError && <div className="state-error" role="alert"><span>{query.error.message}</span><button className="light-button" onClick={() => query.refetch()}>Thử lại</button></div>}{query.isFetching && <div className="refresh-note" role="status">Đang làm mới… tạm hiển thị dữ liệu đã tải trước đó</div>}{children}</>;
 }
 
 export function Drawer({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: ReactNode }) {
