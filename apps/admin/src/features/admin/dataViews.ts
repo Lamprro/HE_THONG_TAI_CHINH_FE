@@ -88,24 +88,11 @@ export const jobStage = (job: IngestionJob) => {
   return code.endsWith('_BUILD') || code === 'NEWS_DATA_FETCH' ? 'processing' : 'source';
 };
 
-export async function fetchAdminPage<T>(page: number, size: number, fetchPage: (page: number, size: number) => Promise<{ rows: T[]; total: number }>) {
-  const limit = Math.min(size, 100);
-  const start = page * (size / limit);
-  const first = await fetchPage(start, limit);
-  const remaining = Math.min(size / limit - 1, Math.max(0, Math.ceil(first.total / limit) - start - 1));
-  const rows = [...first.rows];
-  for (let offset = 1; offset <= remaining; offset++) {
-    const next = await fetchPage(start + offset, limit);
-    rows.push(...next.rows);
-  }
-  return { rows, total: first.total };
-}
-
 export function useAdminRows(table: string, page: number, size: number, filter: string, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ['admin-rows', table, page, size, filter],
-    queryFn: ({ signal }) => fetchAdminPage(page, size, (offset, limit) => getJson<{ rows: Row[]; total: number }>(API_BASE,
-      `/api/admin/console/data/${table}?page=${offset}&size=${limit}${filter ? `&${filter}` : ''}`, signal)),
+    queryFn: ({ signal }) => getJson<{ rows: Row[]; total: number }>(API_BASE,
+      `/api/admin/console/data/${table}?page=${page}&size=${size}${filter ? `&${filter}` : ''}`, signal),
     enabled: options.enabled,
   });
 }

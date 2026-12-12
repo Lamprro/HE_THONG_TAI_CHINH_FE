@@ -20,6 +20,7 @@ const token = 'fixture.jwt.admin';
 const username = 'fixture-admin', password = 'fixture-password';
 const job = { id: '00000000-0000-0000-0000-000000000001', code: 'MARKET_PRICE_BUILD', name: 'Build canonical prices', datasetType: 'MARKET_PRICE', dataSourceCode: 'VN', dataSourceId: 1, active: false, maxRetries: 10, timeoutSeconds: 120, parameters: {}, createdAt: '2026-10-19T00:00:00Z' };
 const commandId = '00000000-0000-0000-0000-000000000002';
+const batchPages = [];
 let command, commandReads = 0, historyReads = 0, rowReads = 0, pythonDetailsRequests = 0, logoutAttempts = 0;
 let ingestionEnabled = true;
 page.on('pageerror', e => errors.push(e.message));
@@ -89,18 +90,23 @@ await page.route('**/api/**', async route => {
       assert.equal(url.searchParams.get('rowOnly'), 'true');
       return reply({ rows: [{ id: current.id, status: current.status }] });
     }
-    if (url.searchParams.get('size') === '100') {
+    if (url.searchParams.get('size') === '500') {
       historyReads++;
-      const offset = Number(url.searchParams.get('page'));
-      return reply({ rows: offset === 0 ? [current] : [{ id: 'older-' + offset, action: 'Lượt cũ ' + offset }], total: 501 });
+      assert.equal(url.searchParams.get('page'), '0');
+      return reply({ rows: [current, { id: 'older-4', action: 'Lượt cũ 4' }], total: 501 });
     }
     const statuses = url.searchParams.get('status');
     const rows = current && (!statuses || statuses.split(',').includes(current.status)) ? [current] : [];
     return reply({ rows, total: rows.length });
   }
-  if (path.endsWith('/data/ingestion_runs') && url.searchParams.get('size') === '100') {
+  if (path.endsWith('/data/ingestion_runs') && url.searchParams.get('size') === '500') {
     const offset = Number(url.searchParams.get('page'));
-    return reply({ rows: [{ id: 'batch-' + offset, message: 'Batch ' + offset }], total: 501 });
+    batchPages.push(offset);
+    const rows = Array.from({ length: offset === 0 ? 500 : 1 }, (_, i) => {
+      const number = offset * 500 + i + 1;
+      return { id: 'batch-' + number, message: 'Batch ' + number };
+    });
+    return reply({ rows, total: 501 });
   }
   if (path.includes('/data/')) return reply({ rows: [{ id: 'row-1', status: 'FAILED', message: 'Source quota 429', value: '12345678901234567890.125', request_query_params: { symbol: 'FPT', operation: 'OHLCV', provider: 'vndirect' } }], total: 51, page: Number(url.searchParams.get('page')), size: 25 });
   return reply([]);
@@ -128,11 +134,12 @@ try {
   await button('Trang sau').click(); await page.getByText('51 bản ghi · Trang 2', { exact: true }).waitFor();
   await button('Chi tiết').click(); await page.getByRole('dialog').getByText('Source quota 429', { exact: true }).waitFor(); await button('Close').click();
   await page.getByLabel('Bản ghi mỗi trang').selectOption('500');
-  await page.getByText('Batch 4', { exact: true }).waitFor();
+  await page.getByText('Batch 500', { exact: true }).waitFor();
   await page.getByText('501 bản ghi · Trang 1', { exact: true }).waitFor();
   await button('Trang sau').click();
-  await page.getByText('Batch 5', { exact: true }).waitFor();
-  assert.equal(await page.getByText('Batch 4', { exact: true }).count(), 0);
+  await page.getByText('Batch 501', { exact: true }).waitFor();
+  assert.equal(await page.getByText('Batch 500', { exact: true }).count(), 0);
+  assert.deepEqual(batchPages, [0, 1]);
   await button('Tác vụ & lịch sử').click();
   await button('Tác vụ nền').click();
   await page.getByLabel('Bản ghi mỗi trang').selectOption('500');
@@ -140,18 +147,18 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll('button')]
     .some(button => button.textContent === 'Tải lại tác vụ nền' && !button.disabled));
   await page.waitForTimeout(5200);
-  assert.equal(historyReads, 5);
+  assert.equal(historyReads, 1);
   command.status = 'FAILED';
   await page.evaluate(id => window.sendCommandChange(id), commandId);
   const history = page.getByRole('heading', { name: 'Tác vụ nền', exact: true }).locator('xpath=ancestor::section');
   await history.getByRole('table').getByText('Thất bại', { exact: true }).waitFor();
   await history.getByText('Lượt cũ 4', { exact: true }).waitFor();
-  assert.equal(historyReads, 5);
+  assert.equal(historyReads, 1);
   assert.equal(rowReads, 1);
   await historyReload.click();
   await page.waitForFunction(() => [...document.querySelectorAll('button')]
     .some(button => button.textContent === 'Tải lại tác vụ nền' && !button.disabled));
-  assert.equal(historyReads, 10);
+  assert.equal(historyReads, 2);
   await button('Hệ thống').click();
   const runtime = page.getByRole('heading', { name: 'Kết nối dịch vụ', exact: true }).locator('xpath=ancestor::section');
   await runtime.getByText('Đã kết nối', { exact: true }).nth(2).waitFor();

@@ -1,5 +1,4 @@
 import { Pagination, usePagination } from '../../shared/components/Pagination';
-import { fetchAdminPage } from './dataViews';
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Database, ExternalLink, Layers, PlayCircle, RefreshCw, Search, ShieldCheck } from 'lucide-react';
@@ -72,10 +71,7 @@ function useMarketPage<T>(path: string, pagination: ReturnType<typeof usePaginat
   const { page, size } = pagination;
   return useQuery({
     queryKey: ['admin-market-table', path, page, size],
-    queryFn: () => fetchAdminPage<T>(page, size, async (offset, limit) => {
-      const result = await getJson<PageResponse<T>>(API_BASE, path + '?page=' + offset + '&size=' + limit);
-      return { rows: result.content, total: result.totalElements };
-    }).then(result => ({ content: result.rows, totalElements: result.total })),
+    queryFn: ({ signal }) => getJson<PageResponse<T>>(API_BASE, `${path}?page=${page}&size=${size}`, signal),
     enabled,
     staleTime: 60000,
   });
@@ -102,10 +98,10 @@ export function MarketDataAdminPage() {
   // Securities lookup map to resolve UUID to ticker symbol
   const securitiesMapQuery = useQuery({
     queryKey: ['admin-securities-map-market-data'],
-    queryFn: async () => {
-      const result = await fetchAdminPage(0, 500, (page, size) => getJson<{
+    queryFn: async ({ signal }) => {
+      const result = await getJson<{
         rows: { id: string; symbol: string }[]; total: number;
-      }>(API_BASE, '/api/admin/console/data/securities?page=' + page + '&size=' + size));
+      }>(API_BASE, '/api/admin/console/data/securities?page=0&size=500', signal);
       const rows = result.rows;
       const map: Record<string, string> = {};
       rows.forEach(s => {
