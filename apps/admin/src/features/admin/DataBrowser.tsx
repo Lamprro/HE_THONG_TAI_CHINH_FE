@@ -41,7 +41,7 @@ export function DataBrowser({ initial, onRun, onRaw, onBack }: {
   const selected = available.find(item => item.name === table);
   const hasRun = selected?.columns.includes('ingestion_run_id');
   const statuses = tableStatuses[table];
-  const exactKeys = selected?.exactFilters ?? fallbackExact.filter(key => selected?.columns.includes(key));
+  const exactKeys = selected?.exactFilters?.filter(key => key !== 'ingestion_run_id') ?? fallbackExact.filter(key => selected?.columns.includes(key));
   const data = useAdminRows(table, page, size, filter, { enabled: !!selected });
   const total = data.data?.total ?? 0;
 
@@ -62,7 +62,7 @@ export function DataBrowser({ initial, onRun, onRaw, onBack }: {
         event.preventDefault();
         const params = new URLSearchParams(exactQuery(exact));
         if (search.trim()) params.set('search', search.trim());
-        if (hasRun && run.trim()) params.set('runId', run.trim());
+        if (hasRun && run.trim()) params.set('ingestion_run_id', run.trim());
         if (statuses && status) params.set('status', status);
         setPage(0);
         setFilter(params.toString());

@@ -88,12 +88,40 @@ export const jobStage = (job: IngestionJob) => {
   return code.endsWith('_BUILD') || code === 'NEWS_DATA_FETCH' ? 'processing' : 'source';
 };
 
+export const recordPaths: Record<string, string> = {
+  ingestion_runs: '/api/admin/records/ingestion-runs',
+  raw_payloads: '/api/admin/records/raw-payloads',
+  validation_results: '/api/admin/records/validation-results',
+  validation_rules: '/api/admin/records/validation-rules',
+  data_versions: '/api/admin/records/data-versions',
+  market_prices: '/api/admin/records/market-prices',
+  financial_statements: '/api/admin/records/financial-statements',
+  financial_statement_items: '/api/admin/records/financial-statement-items',
+  financial_periods: '/api/admin/records/financial-periods',
+  financial_metrics: '/api/admin/records/financial-metrics',
+  metric_definitions: '/api/admin/records/metric-definitions',
+  market_indices: '/api/admin/records/market-indices',
+  index_prices: '/api/admin/records/index-prices',
+  security_index_memberships: '/api/admin/records/security-index-memberships',
+  macro_series: '/api/admin/records/macro-series',
+  macro_observations: '/api/admin/records/macro-observations',
+  news_articles: '/api/admin/records/news-articles',
+  llm_runs: '/api/admin/records/llm-runs',
+  llm_run_attempts: '/api/admin/records/llm-run-attempts',
+  llm_validation_rounds: '/api/admin/records/llm-validation-rounds',
+  llm_results: '/api/admin/records/llm-results',
+  llm_prompt_templates: '/api/admin/records/llm-prompt-templates',
+  security_foreign_observations: '/api/admin/records/security-foreign-observations',
+  security_reference_observations: '/api/admin/records/security-reference-observations',
+  admin_commands: '/api/admin/records/admin-commands',
+};
+
 export function useAdminRows(table: string, page: number, size: number, filter: string, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ['admin-rows', table, page, size, filter],
     queryFn: ({ signal }) => getJson<{ rows: Row[]; total: number }>(API_BASE,
-      `/api/admin/console/data/${table}?page=${page}&size=${size}${filter ? `&${filter}` : ''}`, signal),
-    enabled: options.enabled,
+      `${recordPaths[table]}?page=${page}&size=${size}${filter ? `&${filter}` : ''}`, signal),
+    enabled: !!recordPaths[table] && options.enabled,
   });
 }
 

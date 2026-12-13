@@ -45,7 +45,7 @@ await page.route('**/api/**', async route => {
   if (path === '/api/admin/console/datasets') {
     return route.fulfill({ json: [{ name: 'market_prices', available: true, columns: ['id','data_version_id','raw_payload_id'], exactFilters: ['id','data_version_id','raw_payload_id'] }], headers: { 'Access-Control-Allow-Origin': '*' } });
   }
-  if (path === '/api/admin/console/data/market_prices') {
+  if (path === '/api/admin/records/market-prices') {
     assert.equal(url.searchParams.get('data_version_id'), activatedVersion.id);
     return route.fulfill({ json: { rows: [{ id: '19', symbol: 'FPT', close_price: '123456.780000', raw_payload_id: 'raw-1' }], total: 1 }, headers: { 'Access-Control-Allow-Origin': '*' } });
   }

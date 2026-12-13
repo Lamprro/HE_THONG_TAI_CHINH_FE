@@ -101,7 +101,7 @@ await page.route('**/api/**', async route => {
     const rows = current && (!statuses || statuses.split(',').includes(current.status)) ? [current] : [];
     return reply({ content: rows, totalElements: rows.length });
   }
-  if (path.endsWith('/data/ingestion_runs') && url.searchParams.get('size') === '500') {
+  if (path.endsWith('/records/ingestion-runs') && url.searchParams.get('size') === '500') {
     const offset = Number(url.searchParams.get('page'));
     batchPages.push(offset);
     const rows = Array.from({ length: offset === 0 ? 500 : 1 }, (_, i) => {
@@ -110,7 +110,7 @@ await page.route('**/api/**', async route => {
     });
     return reply({ rows, total: 501 });
   }
-  if (path.includes('/data/')) return reply({ rows: [{ id: 'row-1', status: 'FAILED', message: 'Source quota 429', value: '12345678901234567890.125', request_query_params: { symbol: 'FPT', operation: 'OHLCV', provider: 'vndirect' } }], total: 51, page: Number(url.searchParams.get('page')), size: 25 });
+  if (path.includes('/records/')) return reply({ rows: [{ id: 'row-1', status: 'FAILED', message: 'Source quota 429', value: '12345678901234567890.125', request_query_params: { symbol: 'FPT', operation: 'OHLCV', provider: 'vndirect' } }], total: 51, page: Number(url.searchParams.get('page')), size: 25 });
   return reply([]);
 });
 const button = name => page.getByRole('button', { name, exact: true });
