@@ -14,8 +14,8 @@ const authorize = (inactive = false) => {
   installAuthIntegration({ authorize: () => true, headers: () => ({}), inactiveJobsAccessible: () => inactive, onUnauthorized: () => {} });
 };
 
-test('write actions are available before an auth integration is configured', () => {
-  for (const action of ['create-job', 'run-job', 'activation', 'manual-ingestion', 'upsert-source', 'validate-raw', 'validate-pending', 'update-rule']) assert.equal(mutationBlock(action, true), null);
+test('write actions are denied without an auth integration', () => {
+  for (const action of ['create-job', 'run-job', 'activation', 'manual-ingestion', 'upsert-source', 'validate-raw', 'validate-pending', 'update-rule']) assert.match(mutationBlock(action, true), /session/);
 });
 test('a future auth integration can deny actions and session expiry keeps it denied', () => {
   authorize(); assert.equal(mutationBlock('run-job'), null);
