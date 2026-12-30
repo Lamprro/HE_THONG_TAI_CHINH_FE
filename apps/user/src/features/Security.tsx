@@ -3,9 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { apiData, apiPage, type Price, type Row, type Security } from '../shared/api';
 import { compactVolume, date, decimal, fixed, int, safeUrl, signed, text, tradingToday, trimmed } from '../shared/format';
-import { priceTone } from '../shared/live-parse';
-import { chartRanges, liveEnabled, liveSources, useCandles, useLiveQuotes, type Candle, type ChartRange, type LiveQuote } from '../shared/live';
-import { getQuote } from '../shared/quotes';
+import { canonicalVndCandles, currentQuote, priceTone, storedQuoteNeeded } from '../shared/live-parse';
+import { chartRanges, liveEnabled, liveSources, useLiveQuotes, type ChartRange, type LiveQuote } from '../shared/live';
+import { getStoredQuote } from '../shared/quotes';
 import { Follow, Note, Pagination, QueryState, securityLink, useTitle } from '../shared/ui';
 import { CandleChart } from './CandleChart';
 import { NewsPage } from './News';
@@ -28,7 +28,7 @@ export function SecurityPage({ symbol, exchange, initialTab }: { symbol: string;
   const profile = useQuery({ queryKey: ['security', symbol, exchange], staleTime: 1_800_000, retry: false, queryFn: ({ signal }) => apiData<Security>('security', [symbol], { exchange: exchange || undefined }, signal) });
   const security = profile.data?.data;
   const live = useLiveQuotes([symbol]);
-  const quote = live.data?.[symbol];
+  const quote = currentQuote(live.data, symbol, exchange || security?.exchange || '', liveEnabled, live.isError, live.isPlaceholderData);
   const status = (profile.error as { status?: number } | null)?.status;
   const dataStatus = useQuery({ queryKey: ['data-status', symbol, exchange], enabled: status !== 404 && status !== 409, staleTime: 900_000, queryFn: ({ signal }) => apiData<DataStatus>('dataStatus', [symbol], { exchange: exchange || undefined }, signal) });
   const ds = dataStatus.data?.data;
@@ -38,7 +38,7 @@ export function SecurityPage({ symbol, exchange, initialTab }: { symbol: string;
     <a className="back-link" href="#/securities"><ArrowLeft size={14} />Danh sách cổ phiếu</a>
     <div className="security-heading">
       <div className="security-title"><span className="symbol-avatar">{symbol.slice(0, 3)}</span><div><h1>{symbol} <span className="exchange">{shownExchange || 'Sàn chưa chọn'}</span></h1><p>{security?.companyName || (status === 404 ? 'Mã chưa có trong hệ thống dữ liệu' : 'Đang tra cứu doanh nghiệp')}{security?.industryName ? ' · ' + security.industryName : ''}</p></div><Follow listing={{ symbol, exchange: shownExchange, companyName: security?.companyName }} /></div>
-      <QuoteBox symbol={symbol} exchange={exchange} quote={quote} liveDone={!live.isPending} hasStored={Boolean(security)} loading={live.isFetching} error={live.error} refresh={() => live.refetch()} />
+      <QuoteBox symbol={symbol} exchange={exchange || security?.exchange || ''} quote={quote} liveDone={!live.isPending || live.isError} hasStored={Boolean(security)} loading={live.isFetching} error={live.error} refresh={() => live.refetch()} />
     </div>
     {status === 409 ? <ExchangePicker symbol={symbol} />
       : status === 404 ? <LiveOnly symbol={symbol} quote={quote} />
@@ -56,7 +56,7 @@ export function SecurityPage({ symbol, exchange, initialTab }: { symbol: string;
       )}
       <nav className="tabs" aria-label="Thông tin cổ phiếu">{tabs.map(([value, label]) => <button key={value} className={tab === value ? 'active' : ''} aria-current={tab === value ? 'page' : undefined} onClick={() => setTab(value)}>{label}</button>)}</nav>
       {tab === 'overview' && security && <OverviewPanel security={security} coverage={dataStatus} openTab={setTab} />}
-      {tab === 'chart' && <ChartPanel symbol={symbol} exchange={exchange} quote={quote} />}
+      {tab === 'chart' && <ChartPanel symbol={symbol} exchange={security?.exchange || exchange} quote={quote} />}
       {tab === 'financials' && <FinancialMatrixPanel symbol={symbol} exchange={exchange} />}
       {tab === 'metrics' && <MetricsPanel symbol={symbol} exchange={exchange} />}
       {tab === 'foreign' && <ForeignPanel symbol={symbol} exchange={exchange} />}
@@ -70,7 +70,7 @@ export function SecurityPage({ symbol, exchange, initialTab }: { symbol: string;
 /** Symbol not in the system DB: still useful with live price, order book and live chart. */
 function LiveOnly({ symbol, quote }: { symbol: string; quote?: LiveQuote }) {
   return <>
-    <p className="inline-alert info" role="status">Mã {symbol} chưa có trong hệ thống dữ liệu (hồ sơ, BCTC, tin tức). Đang hiển thị giá và biểu đồ trực tiếp từ {liveSources.board}/{liveSources.chart}.</p>
+    <p className="inline-alert info" role="status">Mã {symbol} chưa có trong hệ thống dữ liệu (hồ sơ, BCTC, tin tức). Chỉ hiển thị báo giá khi đúng sàn từ {liveSources.board}; biểu đồ cần dữ liệu xác thực theo sàn.</p>
     <ChartPanel symbol={symbol} exchange="" quote={quote} storedHistory={false} />
   </>;
 }
@@ -86,8 +86,8 @@ function ExchangePicker({ symbol }: { symbol: string }) {
 
 function QuoteBox({ symbol, exchange, quote, liveDone, hasStored, loading, error, refresh }: { symbol: string; exchange: string; quote?: LiveQuote; liveDone: boolean; hasStored: boolean; loading: boolean; error: Error | null; refresh: () => void }) {
   // Stored quote only when the live board cannot answer (disabled, failed, or symbol unknown to it).
-  const needStored = hasStored && (!liveEnabled || (liveDone && (Boolean(error) || !quote)));
-  const stored = useQuery({ queryKey: ['quote', symbol, exchange], staleTime: 1_800_000, enabled: needStored, queryFn: ({ signal }) => getQuote(symbol, exchange, signal) });
+  const needStored = storedQuoteNeeded(hasStored, liveEnabled, liveDone, quote);
+  const stored = useQuery({ queryKey: ['quote', symbol, exchange], staleTime: 1_800_000, enabled: needStored, queryFn: ({ signal }) => getStoredQuote(symbol, exchange, signal) });
   const tone = priceTone(quote?.price ?? null, quote);
   if (quote?.price != null || quote?.reference != null) {
     const price = quote.price ?? quote.reference;
@@ -95,33 +95,19 @@ function QuoteBox({ symbol, exchange, quote, liveDone, hasStored, loading, error
       <strong className={tone}>{fixed(price)} <small>nghìn VND</small></strong>
       <span className={tone}>{signed(quote.change)} ({signed(quote.changePercent, 2, '%')}){quote.price == null ? ' · chưa khớp' : ''}</span>
       <div className="quote-levels"><span className="reference">TC {fixed(quote.reference)}</span><span className="ceiling">Trần {fixed(quote.ceiling)}</span><span className="floor">Sàn {fixed(quote.floor)}</span><span>KL {int(quote.volume)}</span></div>
-      <small>Trực tiếp · {liveSources.board}<button className="icon-button" disabled={loading} onClick={refresh} aria-label="Cập nhật giá"><RefreshCw size={13} /></button></small>
+      <small>{liveSources.board} · báo giá nhận gần nhất (không có giờ khớp)<button className="icon-button" disabled={loading} onClick={refresh} aria-label="Cập nhật giá"><RefreshCw size={13} /></button></small>
     </div>;
   }
   if (!needStored) return <div className="quote"><strong>—</strong><span>{liveDone ? (error ? 'Nguồn trực tiếp lỗi: ' + error.message : 'Chưa có giá trực tiếp') : (!liveEnabled ? 'Nguồn trực tiếp đang tắt' : 'Đang lấy giá…')}</span></div>;
-  return <div className="quote"><strong>{decimal(stored.data?.price)} <small>{stored.data?.currency}</small></strong><span>Giá đã lưu · {date(stored.data?.asOf)}</span><small>{stored.data?.source}</small>
-    {(error || !liveEnabled) && <small className="negative" role="alert">{liveEnabled ? 'Nguồn trực tiếp chưa phản hồi: ' + error?.message : 'Nguồn trực tiếp đang tắt'}</small>}</div>;
-}
-
-function storedCandles(prices: Price[]): Candle[] {
-  return prices.filter(p => p.close !== null && p.open && p.high && p.low).map(p => {
-    const divisor = (!p.currency || p.currency === 'VND') ? 1000 : 1;
-    return {
-      time: Date.parse(p.timestamp) / 1000,
-      open: Number(p.open) / divisor,
-      high: Number(p.high) / divisor,
-      low: Number(p.low) / divisor,
-      close: Number(p.close) / divisor,
-      volume: Number(p.volume ?? 0) || 0,
-    };
-  });
+  return <div className="quote"><strong>{decimal(stored.data?.price)} <small>{stored.data?.currency}</small></strong><span>Giá đã lưu · {date(stored.data?.asOf)}</span>{stored.isPending && <small>Đang đọc giá đã lưu…</small>}{stored.isError && <small role="alert">Không đọc được giá đã lưu.</small>}<small>{stored.data?.source}</small>
+    {(error || !liveEnabled) && <small className="negative" role="alert">{liveEnabled ? 'Nguồn trực tiếp chưa phản hồi: ' + error?.message : 'Nguồn trực tiếp đang tắt'}</small>}{liveEnabled && <button type="button" disabled={loading} onClick={refresh}>Thử lại nguồn trực tiếp</button>}</div>;
 }
 
 function ChartPanel({ symbol, exchange, quote, storedHistory = true }: { symbol: string; exchange: string; quote?: LiveQuote; storedHistory?: boolean }) {
   const [range, setRange] = useState<ChartRange>('6M');
-  const live = useCandles(symbol, range);
-  const intraday = ['1D', '5D', '1M'].includes(range);
-  const fallback = storedHistory && (!liveEnabled || Boolean(live.error));
+  // VNDirect dchart accepts a symbol only and provides no exchange identity.
+  // Never fetch or relabel its candles as the selected stock listing.
+  const fallback = storedHistory && Boolean(exchange);
   const days = chartRanges.find(r => r.key === range)?.days || 183;
   const to = tradingToday();
   const fromDate = new Date(to + 'T00:00:00Z'); fromDate.setUTCDate(fromDate.getUTCDate() - Math.max(days, 31));
@@ -141,12 +127,12 @@ function ChartPanel({ symbol, exchange, quote, storedHistory = true }: { symbol:
       return { items: allItems, total: allItems.length, page: 0, size: allItems.length, totalPages: 1, hasNext: false };
     },
   });
-  const candles = useMemo(() => fallback ? storedCandles(stored.data?.items || []) : live.data || [], [fallback, stored.data, live.data]);
-  const pending = fallback ? stored.isPending : live.isPending;
+  const candles = useMemo(() => fallback ? canonicalVndCandles(stored.data?.items || []) : [], [fallback, stored.data]);
+  const pending = fallback && stored.isPending;
   return <>
     <div className="chart-layout">
-      <section className="panel"><div className="panel-heading"><div><h2>Biểu đồ kỹ thuật</h2><span className="muted">{fallback ? `Giá đã lưu của hệ thống (quy đổi nghìn VND) · nguồn trực tiếp ${liveEnabled ? 'lỗi: ' + (live.error?.message || '') : 'đang tắt'}` : `Nguồn trực tiếp ${liveSources.chart} · nghìn VND · ${candles.length} nến`}</span></div><div className="segments">{chartRanges.map(item => <button key={item.key} className={range === item.key ? 'selected' : ''} onClick={() => setRange(item.key)} title={item.label}>{item.key}</button>)}</div></div>
-        <QueryState loading={pending && !live.error} error={fallback ? stored.error : storedHistory ? null : live.error} empty={!candles.length} retry={fallback ? stored.refetch : live.refetch}><CandleChart candles={candles} intraday={!fallback && intraday} /></QueryState>
+      <section className="panel"><div className="panel-heading"><div><h2>Biểu đồ kỹ thuật</h2><span className="muted">{fallback ? 'Giá ngày đã lưu · nghìn VND · ' + exchange + ' · chỉ dùng nến có đủ dữ liệu' : 'Chưa có chuỗi giá theo đúng sàn.'} · VNDirect không xác thực được sàn, không dùng biểu đồ trực tiếp.</span></div><div className="segments">{chartRanges.filter(item => item.key !== '1D' && item.key !== '5D').map(item => <button key={item.key} disabled={!fallback} className={range === item.key ? 'selected' : ''} onClick={() => setRange(item.key)} title={item.label}>{item.key}</button>)}</div></div>
+        <QueryState loading={pending} error={fallback ? stored.error : null} empty={!candles.length} retry={stored.refetch}><CandleChart candles={candles} intraday={false} /></QueryState>
       </section>
       <OrderBook quote={quote} />
     </div>

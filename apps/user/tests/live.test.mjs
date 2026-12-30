@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chunk, isTradingTime, parseDchart, parseVpsIndex, parseVpsQuote, parseVpsQuotes, priceTone } from '../src/shared/live-parse.ts';
+import { canonicalVndCandles, currentQuote, storedQuoteNeeded, num, chunk, isTradingTime, parseDchart, parseVpsIndex, parseVpsQuote, parseVpsQuotes, priceTone } from '../src/shared/live-parse.ts';
 
 const vpsFpt = { sym: 'FPT', marketId: 'STO', c: 50.2, f: 43.7, r: 46.95, lastPrice: 45.7, lot: 1843770, ot: '1.25', changePc: '2.66', avePrice: '46.24', highPrice: '47.95', lowPrice: '45.6', openPrice: '46.95', g1: '45.7|6180|d', g2: '45.65|22120|d', g3: 'ATO|0|e', g4: '45.75|40|d', g5: '0|0|e', g6: '45.85|550|d', fBVol: '357673', fSVolume: '944529', fRoom: '44179103.30', rightInfos: [{ contentEn: 'FPT - Cash dividend 10%\\n ex-date 27/11/2026' }] };
 
@@ -71,4 +71,34 @@ test('lunch break pauses polling and session labels follow HOSE schedule', async
   assert.equal(sessionLabel(new Date('2026-11-19T07:35:00Z')), 'Phiên ATC');
   assert.equal(sessionLabel(new Date('2026-11-19T09:00:00Z')), 'Đã đóng cửa');
   assert.equal(sessionLabel(new Date('2026-11-22T03:00:00Z')), 'Nghỉ cuối tuần');
+});
+
+
+test('TC-X06 quote identity, disabled feed and stale error cannot present cached quote as current', () => {
+  const q = parseVpsQuote(vpsFpt);
+  const quotes = { FPT: q };
+  assert.equal(currentQuote(quotes, 'FPT', 'HOSE', true, false), q);
+  for (const args of [
+    ['FPT','HNX',true,false], ['FPT','',true,false], ['HPG','HOSE',true,false],
+    ['FPT','HOSE',false,false], ['FPT','HOSE',true,true], ['FPT','HOSE',true,false,true]
+  ]) assert.equal(currentQuote(quotes, ...args), undefined);
+  assert.equal(storedQuoteNeeded(true, false, false, undefined), true);
+  assert.equal(storedQuoteNeeded(true, true, true, undefined), true);
+  assert.equal(storedQuoteNeeded(true, true, true, q), false);
+  assert.equal(storedQuoteNeeded(true, true, true, {...q, price:null,reference:null}), true);
+  assert.equal(storedQuoteNeeded(true, true, false, undefined), false);
+  assert.equal(storedQuoteNeeded(false, false, true, undefined), false);
+});
+
+test('TC-X06 numeric parser rejects missing/boolean values instead of inventing zero', () => {
+  assert.equal(num(' '), null);
+  assert.equal(num(false), null);
+  assert.equal(num('0'), 0);
+});
+
+
+test('TC-X06 canonical chart refuses unknown/non-VND and incomplete candles; explicit VND converted once', () => {
+  const valid = { currency:'VND', timestamp:'2026-12-29T00:00:00Z', open:'45000', high:'47000', low:'44000', close:'46000', volume:'0' };
+  const rows = [valid, {...valid,currency:undefined}, {...valid,currency:'USD'}, {...valid,open:' '}, {...valid,volume:null}, {...valid,close:'0'}, {...valid,high:'42000'}];
+  assert.deepEqual(canonicalVndCandles(rows), [{time:Date.parse(valid.timestamp)/1000,open:45, high:47,low:44,close:46,volume:0}]);
 });

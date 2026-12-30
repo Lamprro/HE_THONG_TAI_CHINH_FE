@@ -84,7 +84,7 @@ export function useLiveQuotes(symbols: string[]) {
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => fetchLiveQuotes(key, signal),
   });
-  return { ...query, manual };
+  return { ...query, data: liveEnabled && !query.isError && !query.isPlaceholderData ? query.data : undefined, manual };
 }
 
 export function useLiveIndices() {

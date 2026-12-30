@@ -48,7 +48,7 @@ export const VPS_INDEX_CODES: Record<string, string> = { '10': 'VNINDEX', '11': 
 const MARKETS: Record<string, string> = { STO: 'HOSE', STX: 'HNX', UPX: 'UPCOM', HSX: 'HOSE', HNX: 'HNX', UPCOM: 'UPCOM' };
 
 export function num(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null;
+  if (value === null || value === undefined || (typeof value === 'string' && !value.trim()) || (typeof value !== 'number' && typeof value !== 'string')) return null;
   const parsed = typeof value === 'number' ? value : Number(String(value).trim());
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -200,4 +200,29 @@ export function chunk<T>(values: T[], size: number): T[][] {
   const result: T[][] = [];
   for (let i = 0; i < values.length; i += size) result.push(values.slice(i, i + size));
   return result;
+}
+
+/** Discard failed/disabled results and protect identity on detail pages. */
+export function currentQuote(quotes: Record<string, LiveQuote> | undefined, symbol: string, exchange: string, enabled: boolean, failed: boolean, placeholder = false): LiveQuote | undefined {
+  if (!enabled || failed || placeholder || !exchange) return undefined;
+  const quote = quotes?.[symbol];
+  return quote?.symbol === symbol && quote.market === exchange ? quote : undefined;
+}
+
+export function storedQuoteNeeded(hasStored: boolean, enabled: boolean, settled: boolean, quote?: LiveQuote): boolean {
+  return hasStored && (!enabled || (settled && quote?.price == null && quote?.reference == null));
+}
+
+/** Java canonical price contract uses VND. Other/missing currencies cannot be plotted on a thousand-VND axis. */
+export function canonicalVndCandles(prices: ReadonlyArray<{ currency?: string; timestamp: string; open?: string | null; high?: string | null; low?: string | null; close: string | null; volume?: string | null }>): Candle[] {
+  const result: Candle[] = [];
+  for (const p of prices) {
+    if (p.currency !== 'VND') continue;
+    const time = Date.parse(p.timestamp) / 1000;
+    const open = num(p.open), high = num(p.high), low = num(p.low), close = num(p.close), volume = num(p.volume);
+    if (!Number.isFinite(time) || open === null || high === null || low === null || close === null || volume === null ||
+        open <= 0 || close <= 0 || low <= 0 || high < Math.max(open, close, low) || low > Math.min(open, close) || volume < 0) continue;
+    result.push({ time, open: open / 1000, high: high / 1000, low: low / 1000, close: close / 1000, volume });
+  }
+  return result.sort((a, b) => a.time - b.time);
 }

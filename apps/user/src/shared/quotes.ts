@@ -4,13 +4,15 @@ export type Quote = { price: string | null; currency: string; asOf: string | nul
 const directEndpoint = import.meta.env.VITE_QUOTE_URL as string | undefined;
 export const hasDirectQuotes = Boolean(directEndpoint);
 
-export async function getQuote(symbol: string, exchange: string, signal?: AbortSignal): Promise<Quote> {
-  if (!directEndpoint) {
+export async function getStoredQuote(symbol: string, exchange: string, signal?: AbortSignal): Promise<Quote> {
     const response = await apiData<{ security: Security; daily: Price | null; snapshot: Price | null }>('quote', [symbol], { exchange }, signal);
     const candidates = [response.data.daily, response.data.snapshot].filter((value): value is Price => value !== null);
     const price = candidates.sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
     return { price: price?.close ?? null, currency: response.data.security.currency || '', asOf: price?.timestamp ?? null, source: price?.sourceCode || '', mode: 'stored' };
-  }
+}
+
+export async function getQuote(symbol: string, exchange: string, signal?: AbortSignal): Promise<Quote> {
+  if (!directEndpoint) return getStoredQuote(symbol, exchange, signal);
   const url = new URL(directEndpoint);
   if (url.username || url.password || url.hash || url.search || !['https:', 'http:'].includes(url.protocol) || (url.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(url.hostname))) throw new Error('URL nguồn giá cần HTTPS hoặc localhost, không chứa khóa hay query.');
   url.searchParams.set('symbol', symbol);
