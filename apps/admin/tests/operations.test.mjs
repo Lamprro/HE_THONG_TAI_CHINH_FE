@@ -76,3 +76,18 @@ test('HTTP failure preserves run diagnostics, handles 401/403 and never retries'
     await assert.rejects(() => requestJson('', '/api/test'), e => e.status === status && /hết hạn|quyền/.test(e.message));
   }
 });
+
+import { forecastExecutionReady, validQuarterHorizon } from '../src/features/admin/forecastGate.ts';
+test('TC-X11 forecast gate denies missing/failed config or changed preview evidence', () => {
+  const preview={status:'SUCCEEDED',result_json:{eligible:true}};
+  const ready = (p=preview, old='a', current='a', previewSuccess=true, config={providerConfigured:true}, configSuccess=true) => forecastExecutionReady(p,old,current,previewSuccess,config,configSuccess);
+  assert.equal(ready(),true);
+  assert.equal(ready(preview,'a','b'),false);
+  assert.equal(ready(preview,'a','a',false),false);
+  for(const config of [{},{providerConfigured:false},{providerConfigured:'true'}]) assert.equal(ready(preview,'a','a',true,config),false);
+  assert.equal(ready(preview,'a','a',true,{providerConfigured:true},false),false);
+  assert.equal(ready({status:'SUCCEEDED',result_json:{eligible:false}}),false);
+  assert.equal(ready({status:'FAILED',result_json:{eligible:true}}),false);
+  for(const value of [0,9,2.5,NaN,Infinity]) assert.equal(validQuarterHorizon(value),false);
+  for(const value of [1,4,8]) assert.equal(validQuarterHorizon(value),true);
+});
