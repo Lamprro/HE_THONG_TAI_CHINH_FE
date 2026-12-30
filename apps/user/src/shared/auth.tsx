@@ -1,9 +1,11 @@
 import { apiMessage } from '../../../shared/apiMessages';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiBase } from './api';
+import { validateWatchlistResponse } from './watchlist';
 
 const USER_TOKEN_KEY = 'financial-user.auth-token.v1';
+const MERGE_PENDING_KEY = 'financial-user.watchlist-merge-pending.v1';
 
 export type UserProfile = {
   authenticated: boolean;
@@ -16,10 +18,12 @@ type AuthContextValue = {
   token: string | null;
   user: UserProfile | null;
   loading: boolean;
+  mergeBusy: boolean;
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, password: string, email?: string) => Promise<void>;
   logout: () => Promise<void>;
-  clearSession: () => void;
+  clearSession: (expectedToken?: string) => void;
+  isCurrentSession: (expectedToken: string | null) => boolean;
   openAuth: (tab?: 'login' | 'register') => void;
 };
 
@@ -53,72 +57,133 @@ async function parseErrorMessage(response: Response, fallback: string): Promise<
   return fallback;
 }
 
+/** Credentials never follow redirects, and a stalled response cannot hold the UI indefinitely. */
+export async function accountFetch(path: string, init: RequestInit = {}) {
+  const origin = new URL(apiBase).origin;
+  const headers = new Headers(init.headers);
+  if (/\.(ngrok-free\.dev|ngrok-free\.app)$/.test(new URL(origin).hostname)) headers.set('ngrok-skip-browser-warning', 'true');
+  const timeout = AbortSignal.timeout(30_000);
+  try {
+    return await fetch(origin + path, { ...init, headers, redirect: 'error', cache: 'no-store',
+      signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    throw new Error(timeout.aborted ? 'Hết thời gian chờ máy chủ. Kiểm tra lại trạng thái trước khi thử lại.' : 'Không kết nối được máy chủ hoặc phản hồi chuyển hướng không hợp lệ.');
+  }
+}
+
+class SessionError extends Error {
+  constructor(message: string, readonly invalid: boolean) { super(message); }
+}
+function validProfile(value: unknown): value is UserProfile {
+  const p = value as UserProfile | undefined;
+  return p?.authenticated === true && typeof p.username === 'string' && !!p.username && Array.isArray(p.authorities);
+}
+function pendingMerge(username: string) {
+  try { return localStorage.getItem(MERGE_PENDING_KEY) === username; } catch { return false; }
+}
+function markMerge(username: string | null) {
+  try { if (username) localStorage.setItem(MERGE_PENDING_KEY, username); else localStorage.removeItem(MERGE_PENDING_KEY); } catch { /* Storage may be unavailable. */ }
+}
+
 export function UserAuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(readStoredToken);
+  const active = useRef(token);
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState<boolean>(Boolean(readStoredToken()));
+  const [loading, setLoading] = useState<boolean>(Boolean(token));
+  const [verificationError, setVerificationError] = useState('');
+  const [verificationAttempt, setVerificationAttempt] = useState(0);
+  const [mergeError, setMergeError] = useState('');
+  const [logoutError, setLogoutError] = useState('');
+  const [mergeBusy, setMergeBusy] = useState(false);
+  const mergeLock = useRef(false);
   const [modalTab, setModalTab] = useState<'login' | 'register' | null>(null);
   const queryClient = useQueryClient();
 
-  const clearSession = () => {
+  const clearSession = (expectedToken?: string) => {
+    if (expectedToken && active.current !== expectedToken) return;
+    active.current = null;
     writeStoredToken(null);
+    markMerge(null);
     setToken(null);
     setUser(null);
-    void queryClient.invalidateQueries({ queryKey: ['watchlist'] });
+    setVerificationError('');
+    setMergeError('');
+    void queryClient.cancelQueries({ queryKey: ['watchlist'] });
+    queryClient.removeQueries({ queryKey: ['watchlist'] });
   };
 
-  const loadMe = async (activeToken: string): Promise<UserProfile> => {
-    const res = await fetch(`${apiBase.replace(/\/$/, '')}/api/auth/me`, {
-      method: 'GET',
-      credentials: 'omit',
+  const loadMe = async (activeToken: string, signal?: AbortSignal): Promise<UserProfile> => {
+    const res = await accountFetch('/api/auth/me', {
+      method: 'GET', credentials: 'omit', signal,
       headers: { Accept: 'application/json', Authorization: `Bearer ${activeToken}` },
     });
-    if (!res.ok) {
-      throw new Error(await parseErrorMessage(res, 'Phiên đăng nhập không hợp lệ.'));
-    }
-    return await res.json() as UserProfile;
+    if (!res.ok) throw new SessionError(await parseErrorMessage(res, 'Không thể xác minh phiên.'),
+      res.status === 401 || res.status === 403);
+    const profile: unknown = await res.json();
+    if (!validProfile(profile)) throw new SessionError('Phản hồi phiên không hợp lệ.', false);
+    return profile;
   };
 
   useEffect(() => {
-    if (!token || user) {
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
+    if (!token || user) { setLoading(false); return; }
+    const controller = new AbortController();
     setLoading(true);
-    loadMe(token)
+    setVerificationError('');
+    loadMe(token, controller.signal)
       .then(profile => {
-        if (!cancelled) setUser(profile);
+        if (controller.signal.aborted || active.current !== token) return;
+        setUser(profile);
+        if (pendingMerge(profile.username)) setMergeError('Chưa xác nhận đồng bộ danh sách khách. Thử lại để kiểm tra và hợp nhất.');
       })
-      .catch(() => {
-        if (!cancelled) clearSession();
+      .catch(error => {
+        if (controller.signal.aborted || active.current !== token) return;
+        if (error instanceof SessionError && error.invalid) clearSession();
+        else setVerificationError('Chưa xác minh được phiên. Thử lại khi kết nối ổn định hoặc đăng xuất.');
       })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+      .finally(() => { if (!controller.signal.aborted && active.current === token) setLoading(false); });
+    return () => controller.abort();
+  }, [token, user, verificationAttempt]);
+
+  const mergeGuest = async (activeToken: string, profile: UserProfile) => {
+    if (mergeLock.current || active.current !== activeToken) return;
+    mergeLock.current = true;
+    setMergeBusy(true);
+    setMergeError('');
+    markMerge(profile.username);
+    try {
+      const response = await accountFetch('/api/v1/watchlist/merge', {
+        method: 'POST', credentials: 'include',
+        headers: { Accept: 'application/json', Authorization: `Bearer ${activeToken}` },
       });
-    return () => { cancelled = true; };
-  }, [token, user]);
+      if (!response.ok) {
+        if (response.status === 401 && active.current === activeToken) clearSession();
+        throw new Error('Không thể đồng bộ danh sách khách.');
+      }
+      validateWatchlistResponse(await response.json(), 'ACCOUNT');
+      if (active.current === activeToken) markMerge(null);
+    } catch {
+      if (active.current === activeToken) setMergeError('Chưa xác nhận đồng bộ danh sách khách. Thử lại để kiểm tra và hợp nhất.');
+    } finally {
+      mergeLock.current = false;
+      setMergeBusy(false);
+      if (active.current === activeToken) void queryClient.invalidateQueries({ queryKey: ['watchlist'] });
+    }
+  };
 
   const finishAuth = async (accessToken: string, profile?: UserProfile) => {
-    const current = profile ?? await loadMe(accessToken);
+    const current = validProfile(profile) ? profile : await loadMe(accessToken);
+    active.current = accessToken;
     setUser(current);
     writeStoredToken(accessToken);
     setToken(accessToken);
-    try {
-      await fetch(`${apiBase.replace(/\/$/, '')}/api/v1/watchlist/merge`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
-      });
-    } catch {
-      // Merging guest watchlist is best-effort.
-    }
-    await queryClient.invalidateQueries({ queryKey: ['watchlist'] });
+    setVerificationError('');
+    setLogoutError('');
     setModalTab(null);
+    await mergeGuest(accessToken, current);
   };
-
   const login = async (username: string, password: string) => {
-    const res = await fetch(`${apiBase.replace(/\/$/, '')}/api/auth/login`, {
+    const res = await accountFetch('/api/auth/login', {
       method: 'POST',
       credentials: 'omit',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -137,7 +202,7 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
   const register = async (username: string, password: string, email?: string) => {
     const payload: Record<string, string> = { username: username.trim(), password };
     if (email && email.trim()) payload.email = email.trim();
-    const res = await fetch(`${apiBase.replace(/\/$/, '')}/api/auth/register`, {
+    const res = await accountFetch('/api/auth/register', {
       method: 'POST',
       credentials: 'omit',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -156,13 +221,14 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
     clearSession();
     if (activeToken) {
       try {
-        await fetch(`${apiBase.replace(/\/$/, '')}/api/auth/logout`, {
+        const response = await accountFetch('/api/auth/logout', {
           method: 'POST',
           credentials: 'omit',
           headers: { Accept: 'application/json', Authorization: `Bearer ${activeToken}` },
         });
+        if (!response.ok && response.status !== 401) throw new Error('Logout not confirmed');
       } catch {
-        // Ignore network errors on logout after clearing local session.
+        if (!active.current) setLogoutError('Đã đăng xuất trên trình duyệt, nhưng máy chủ chưa xác nhận thu hồi phiên.');
       }
     }
   };
@@ -172,13 +238,21 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
       token,
       user,
       loading,
+      mergeBusy,
       login,
       register,
       logout,
       clearSession,
-      openAuth: (tab = 'login') => setModalTab(tab),
+      isCurrentSession: expectedToken => active.current === expectedToken,
+      openAuth: (tab = 'login') => { if (!active.current && !mergeLock.current) setModalTab(tab); },
     }}>
       {children}
+      {(verificationError || mergeError || mergeBusy || logoutError) && <aside className="account-notice" role="status">
+        {verificationError && <><span>{verificationError}</span><button disabled={loading} onClick={() => setVerificationAttempt(n => n + 1)}>Thử xác minh lại</button><button onClick={() => void logout()}>Đăng xuất</button></>}
+        {logoutError && <><span>{logoutError}</span><button onClick={() => setLogoutError('')}>Đóng</button></>}
+        {mergeBusy && <span>Đang đồng bộ danh sách khách.</span>}
+        {mergeError && <><span>{mergeError}</span><button disabled={mergeBusy || !user} onClick={() => { if (token && user) void mergeGuest(token, user); }}>Thử đồng bộ lại</button></>}
+      </aside>}
       {modalTab && (
         <AuthModal
           initialTab={modalTab}
@@ -291,3 +365,4 @@ function AuthModal({
     </div>
   );
 }
+

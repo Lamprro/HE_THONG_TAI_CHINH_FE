@@ -64,11 +64,11 @@ function route(path: string, params: URLSearchParams): ReactNode {
 }
 
 function RightRail() {
-  const { saved } = useWatchlist();
+  const { saved, ready, error, retry } = useWatchlist();
   const quotes = useLiveQuotes(saved.slice(0, 20).map(row => row.symbol));
   return <aside className="right-rail">
     <div className="rail-heading"><Star size={17} /><h2>Theo dõi của bạn</h2><span>{saved.length}</span></div>
-    {saved.length ? <ul>{saved.slice(0, 20).map(row => { const q = quotes.data?.[row.symbol]; const tone = q?.change == null ? '' : q.change > 0 ? 'positive' : q.change < 0 ? 'negative' : 'reference'; return <li key={row.exchange + row.symbol}><a href={securityLink(row.symbol, row.exchange)}><strong>{row.symbol}</strong><small>{row.exchange}</small></a><span className={'rail-price ' + tone}>{fixed(q?.price)}<small>{signed(q?.changePercent, 2, '%')}</small></span></li>; })}</ul>
+    {!ready ? <div className="rail-empty"><p>Danh sách chưa được xác nhận.</p>{error && <button onClick={() => void retry()}>Thử lại</button>}</div> : saved.length ? <ul>{saved.slice(0, 20).map(row => { const q = quotes.data?.[row.symbol]; const tone = q?.change == null ? '' : q.change > 0 ? 'positive' : q.change < 0 ? 'negative' : 'reference'; return <li key={row.exchange + row.symbol}><a href={securityLink(row.symbol, row.exchange)}><strong>{row.symbol}</strong><small>{row.exchange}</small></a><span className={'rail-price ' + tone}>{fixed(q?.price)}<small>{signed(q?.changePercent, 2, '%')}</small></span></li>; })}</ul>
       : <div className="rail-empty"><Star size={28} /><p>Thêm mã bạn quan tâm</p><span>Bấm ngôi sao cạnh mã cổ phiếu để lưu vào danh sách.</span><a href="#/securities">Khám phá cổ phiếu <ArrowUpRight size={14} /></a></div>}
     <div className="rail-note"><span className={'status-dot ' + (liveEnabled ? 'live' : '')} /><strong>{liveEnabled ? 'Giá trực tiếp' : 'Dữ liệu đã lưu'}</strong><p>{liveEnabled ? `Giá khớp từ ${liveSources.board}, nến từ ${liveSources.chart}. Lịch sử, BCTC và tin tức đọc từ hệ thống có nguồn.` : 'Nguồn trực tiếp đang tắt. Giá hiển thị là dữ liệu đã lưu kèm nguồn và phiên.'}</p></div>
     <div className="rail-foot">Phân tích bắt đầu<br />từ dữ liệu rõ ràng.</div>
@@ -78,7 +78,7 @@ function RightRail() {
 export function App() {
   const { path, params } = useRoute();
   const { saved } = useWatchlist();
-  const { user, openAuth, logout } = useUserAuth();
+  const { user, token, loading, mergeBusy, openAuth, logout } = useUserAuth();
   const active = (item: { path: string; match?: string }) => path === item.path || Boolean(item.match && path.startsWith(item.match)) || (item.path === '/market' && (path === '/' || path === ''));
   return <div className="app-shell">
     <aside className="sidebar"><a href="#/market" className="brand"><span><ChartNoAxesCombined size={24} /></span>TÀI CHÍNH<small>USER TERMINAL</small></a>
@@ -95,10 +95,12 @@ export function App() {
             <span className="auth-username">{user.username}</span>
             <button type="button" onClick={() => void logout()}>Đăng xuất</button>
           </div>
+        ) : token ? (
+          <div className="auth-bar"><span role="status">{loading ? 'Đang xác minh phiên' : 'Chưa xác minh được phiên'}</span><button type="button" onClick={() => void logout()}>Đăng xuất</button></div>
         ) : (
           <div className="auth-bar">
-            <button type="button" onClick={() => openAuth('login')}>Đăng nhập</button>
-            <button type="button" className="primary" onClick={() => openAuth('register')}>Đăng ký</button>
+            <button type="button" disabled={mergeBusy} onClick={() => openAuth('login')}>Đăng nhập</button>
+            <button type="button" className="primary" disabled={mergeBusy} onClick={() => openAuth('register')}>Đăng ký</button>
           </div>
         )}
       </header>
@@ -107,3 +109,5 @@ export function App() {
     </div>
   </div>;
 }
+
+

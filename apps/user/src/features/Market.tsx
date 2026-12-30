@@ -96,7 +96,7 @@ export function MarketPage() {
 }
 
 function WatchlistTools() {
-  const { saved, replaceAll } = useWatchlist();
+  const { saved, replaceAll, ready } = useWatchlist();
   const [message, setMessage] = useState<{ text: string; error?: boolean }>();
   const [importing, setImporting] = useState(false);
   const exportFile = () => {
@@ -122,16 +122,16 @@ function WatchlistTools() {
     }
   };
   return <div className="toolbar">
-    <button onClick={exportFile} disabled={!saved.length}><Download size={14} />Xuất file</button>
+    <button onClick={exportFile} disabled={!ready || !saved.length}><Download size={14} />Xuất file</button>
     <label className="button"><Upload size={14} />{importing ? 'Đang nhập…' : 'Nhập file'}
-      <input type="file" accept="application/json,.json" hidden disabled={importing} onChange={event => { void importFile(event.target.files?.[0]); event.target.value = ''; }} />
+      <input type="file" accept="application/json,.json" hidden disabled={importing || !ready} onChange={event => { void importFile(event.target.files?.[0]); event.target.value = ''; }} />
     </label>
     {message && <span className={message.error ? 'negative' : 'muted'} role={message.error ? 'alert' : 'status'}>{message.text}</span>}
   </div>;
 }
 
 export function WatchlistPage() {
-  const { saved, mode, ttlDays } = useWatchlist();
+  const { saved, mode, ttlDays, isLoading, error, retry, ready } = useWatchlist();
   const { user, openAuth } = useUserAuth();
   const quotes = useLiveQuotes(saved.map(row => row.symbol));
   const rows: BoardRow[] = saved.map(row => ({ symbol: row.symbol, exchange: row.exchange, companyName: row.companyName }));
@@ -140,7 +140,7 @@ export function WatchlistPage() {
       <div>
         <p className="eyebrow">KHÔNG GIAN CÁ NHÂN</p>
         <h1>Danh sách theo dõi</h1>
-        <p>{mode === 'ACCOUNT' && user
+        <p>{!ready ? 'Chưa xác nhận được danh sách từ máy chủ.' : mode === 'ACCOUNT' && user
           ? `Đã đồng bộ vào tài khoản ${user.username} (lưu vĩnh viễn trên máy chủ).`
           : `Đang lưu tạm trên máy chủ qua session cookie (${ttlDays ?? 7} ngày). Đăng nhập để lưu vĩnh viễn.`}</p>
       </div>
@@ -149,12 +149,12 @@ export function WatchlistPage() {
         <button disabled={quotes.isFetching || !saved.length} onClick={() => quotes.refetch()}><RefreshCw size={15} />Cập nhật</button>
       </div>
     </div>
-    <section className="panel"><div className="panel-heading"><div><h2>{saved.length} mã đang theo dõi</h2><span className="muted">Nguồn {liveSources.board} · nghìn VND{quotes.manual && liveEnabled ? ' · bấm Cập nhật để lấy giá mới' : ''}</span></div><WatchlistTools /></div>
+    <section className="panel"><div className="panel-heading"><div><h2>{ready ? saved.length + ' mã đang theo dõi' : 'Danh sách chưa được xác nhận'}</h2><span className="muted">Nguồn {liveSources.board} · nghìn VND{quotes.manual && liveEnabled ? ' · bấm Cập nhật để lấy giá mới' : ''}</span></div><WatchlistTools /></div>
       {quotes.error && <p className="inline-alert" role="alert">{quotes.error.message}</p>}
-      {saved.length ? <PriceBoard rows={rows} quotes={quotes.data} /> : <div className="state"><strong>Chưa có mã nào</strong><span>Bấm ngôi sao cạnh mã cổ phiếu để thêm vào danh sách.</span><a href="#/securities">Khám phá cổ phiếu</a></div>}
-      <Note>{mode === 'ACCOUNT'
+      <QueryState loading={isLoading} error={error} retry={retry} disabledMessage={!ready && !isLoading && !error ? 'Chưa xác nhận được danh sách.' : undefined}>{saved.length ? <PriceBoard rows={rows} quotes={quotes.data} /> : <div className="state"><strong>Chưa có mã nào</strong><span>Bấm ngôi sao cạnh mã cổ phiếu để thêm vào danh sách.</span><a href="#/securities">Khám phá cổ phiếu</a></div>}</QueryState>
+      {ready && <Note>{mode === 'ACCOUNT'
         ? 'Danh sách được lưu vĩnh viễn theo tài khoản trên cơ sở dữ liệu máy chủ (tối đa 100 mã).'
-        : `Chế độ khách: danh sách được lưu phía máy chủ bằng session cookie trong ${ttlDays ?? 7} ngày (tối đa 100 mã). Khi đăng nhập hoặc đăng ký, các mã hiện có sẽ tự động gộp vào tài khoản.`}</Note>
+        : `Chế độ khách: danh sách được lưu phía máy chủ bằng session cookie trong ${ttlDays ?? 7} ngày (tối đa 100 mã). Khi đăng nhập hoặc đăng ký, các mã hiện có sẽ tự động gộp vào tài khoản.`}</Note>}
     </section>
   </>;
 }
@@ -168,3 +168,4 @@ export function SecuritiesPage({ initialSearch = '' }: { initialSearch?: string 
   const quotes = useLiveQuotes((query.data?.items || []).map(row => row.symbol));
   return <><div className="page-heading"><div><p className="eyebrow">KHÁM PHÁ DOANH NGHIỆP</p><h1>Cổ phiếu</h1><p>Tìm hồ sơ, lịch sử giá và báo cáo theo từng mã.</p></div></div><section className="panel"><form className="panel-heading" onSubmit={event => { event.preventDefault(); setSearch(input.trim()); setPage(0); }}><label className="search"><Search size={16} /><input aria-label="Tìm mã hoặc tên công ty" value={input} onChange={event => setInput(event.target.value)} placeholder="Mã chứng khoán hoặc tên công ty" /></label><select aria-label="Lọc sàn" value={exchange} onChange={event => { setExchange(event.target.value); setPage(0); }}><option value="">Tất cả sàn</option><option>HOSE</option><option>HNX</option><option>UPCOM</option></select><button type="submit" className="primary">Tìm kiếm</button></form><QueryState loading={query.isPending} error={query.error} empty={!query.data?.items.length} retry={query.refetch}><div className="table-scroll"><table><thead><tr><th>Mã</th><th>Doanh nghiệp</th><th>Sàn</th><th>Ngành</th><th className="number">Giá (nghìn)</th><th className="number">+/- %</th><th>Theo dõi</th></tr></thead><tbody>{query.data?.items.map(row => { const q = quotes.data?.[row.symbol]; const tone = q?.change == null ? '' : q.change > 0 ? 'positive' : q.change < 0 ? 'negative' : 'reference'; return <tr key={row.id}><td><a className="ticker" href={securityLink(row.symbol, row.exchange)}>{row.symbol}</a></td><td>{row.companyName}</td><td>{row.exchange}</td><td>{row.industryName || '—'}</td><td className={'number ' + tone}>{fixed(q?.price)}</td><td className={'number ' + tone}>{signed(q?.changePercent, 2, '%')}</td><td><Follow listing={row} /></td></tr>; })}</tbody></table></div></QueryState>{query.data && <Pagination page={page} total={query.data.total} hasNext={query.data.hasNext} onChange={setPage} />}</section></>;
 }
+

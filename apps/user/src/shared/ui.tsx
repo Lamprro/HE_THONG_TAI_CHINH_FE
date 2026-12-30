@@ -2,9 +2,8 @@ import { apiMessage } from '../../../shared/apiMessages';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Star } from 'lucide-react';
-import { apiBase } from './api';
-import { useUserAuth } from './auth';
-import { parseWatchlist, type SavedListing } from './watchlist';
+import { accountFetch, useUserAuth } from './auth';
+import { parseWatchlist, validateWatchlistResponse, type SavedListing, type WatchlistPayload } from './watchlist';
 
 export function securityLink(symbol: string, exchange: string): string {
   return '#/security/' + encodeURIComponent(symbol) + '?exchange=' + encodeURIComponent(exchange);
@@ -26,17 +25,12 @@ export function useTitle(title: string) {
   useEffect(() => { document.title = title + ' · Tài Chính'; return () => { document.title = 'Tài Chính • Thị trường'; }; }, [title]);
 }
 
-type WatchlistPayload = {
-  mode: 'ACCOUNT' | 'GUEST';
-  ttlDays: number | null;
-  items: SavedListing[];
-};
-
 let watchlistMutationQueue: Promise<unknown> = Promise.resolve();
 let pendingWatchlistMutations = 0;
 
 export function useWatchlist() {
-  const { token, clearSession } = useUserAuth();
+  const { token, user, clearSession, mergeBusy, isCurrentSession } = useUserAuth();
+  const sessionReady = (!token || !!user) && !mergeBusy;
   const queryClient = useQueryClient();
   const [storageError, setStorageError] = useState('');
   const queryKey = ['watchlist', token ?? 'guest'] as const;
@@ -47,13 +41,13 @@ export function useWatchlist() {
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
-    const response = await fetch(`${apiBase.replace(/\/$/, '')}/api/v1/watchlist${path}`, {
+    const response = await accountFetch(`/api/v1/watchlist${path}`, {
       ...init,
       credentials: 'include',
       headers,
     });
     if (response.status === 401 && token) {
-      clearSession();
+      clearSession(token);
     }
     if (!response.ok) {
       let msg = 'Không thể cập nhật danh sách theo dõi trên máy chủ.';
@@ -63,18 +57,24 @@ export function useWatchlist() {
       } catch { /* keep fallback */ }
       throw new Error(msg);
     }
-    return await response.json() as WatchlistPayload;
+    let data: unknown;
+    try { data = await response.json(); } catch { throw new Error('Phản hồi danh sách theo dõi không phải JSON hợp lệ. Hãy tải lại.'); }
+    if (!isCurrentSession(token)) throw new Error('Phiên đã thay đổi. Hãy tải lại danh sách.');
+    return validateWatchlistResponse(data, token ? 'ACCOUNT' : 'GUEST');
   };
 
   const query = useQuery({
     queryKey,
     staleTime: 30_000,
-    queryFn: () => requestWatchlist(''),
+    enabled: sessionReady,
+    queryFn: ({ signal }) => requestWatchlist('', { signal }),
   });
 
+  const ready = sessionReady && query.isSuccess;
   const mutation = useMutation({
     mutationFn: (action: { kind: 'add'; item: SavedListing } | { kind: 'remove'; item: SavedListing } | { kind: 'import'; items: SavedListing[] }) => {
       const run = () => {
+        if (!isCurrentSession(token)) throw new Error('Phiên đã thay đổi. Hãy thao tác lại với phiên hiện tại.');
         if (action.kind === 'remove') {
           const params = new URLSearchParams({ symbol: action.item.symbol, exchange: action.item.exchange });
           return requestWatchlist(`/items?${params.toString()}`, { method: 'DELETE' });
@@ -111,13 +111,13 @@ export function useWatchlist() {
     onSuccess: data => {
       setStorageError('');
       pendingWatchlistMutations = Math.max(0, pendingWatchlistMutations - 1);
-      if (pendingWatchlistMutations === 0) {
+      if (pendingWatchlistMutations === 0 && isCurrentSession(token)) {
         queryClient.setQueryData(queryKey, data);
       }
     },
     onError: (error, _action, context) => {
       pendingWatchlistMutations = Math.max(0, pendingWatchlistMutations - 1);
-      if (pendingWatchlistMutations === 0) {
+      if (pendingWatchlistMutations === 0 && isCurrentSession(token)) {
         if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
         void queryClient.invalidateQueries({ queryKey });
       }
@@ -125,11 +125,12 @@ export function useWatchlist() {
     },
   });
 
-  const saved = query.data?.items ?? [];
+  const saved = sessionReady && !query.isError ? query.data?.items ?? [] : [];
   const mode = query.data?.mode ?? (token ? 'ACCOUNT' : 'GUEST');
   const ttlDays = query.data?.ttlDays ?? (mode === 'GUEST' ? 7 : null);
 
   function toggle(listing: SavedListing) {
+    if (!ready) { setStorageError('Đang xác minh hoặc đồng bộ phiên; thử lại sau.'); return; }
     const exists = saved.some(row => row.symbol === listing.symbol && row.exchange === listing.exchange);
     if (!exists && saved.length >= 100) {
       setStorageError('Danh sách đã có 100 mã. Hãy bỏ một mã trước khi thêm.');
@@ -140,21 +141,22 @@ export function useWatchlist() {
 
   /** Replace the whole list (import). Input goes through the same validation as stored data. */
   async function replaceAll(raw: string): Promise<number> {
+    if (!ready) throw new Error('Đang xác minh hoặc đồng bộ phiên; thử lại sau.');
     const next = parseWatchlist(raw);
     if (!next) throw new Error('File không có mã hợp lệ.');
     const result = await mutation.mutateAsync({ kind: 'import', items: next });
     return result.items.length;
   }
 
-  return { saved, mode, ttlDays, isLoading: query.isPending, toggle, replaceAll, storageError };
+  return { saved, mode, ttlDays, isLoading: query.isPending, toggle, replaceAll, storageError, ready, error: query.error, retry: query.refetch };
 }
 
 export function Follow({ listing }: { listing: SavedListing }) {
-  const { saved, toggle, storageError } = useWatchlist();
+  const { saved, toggle, storageError, ready } = useWatchlist();
   const selected = saved.some(row => row.symbol === listing.symbol && row.exchange === listing.exchange);
   // Watchlist keys are symbol + exchange; without an exchange the entry would be rejected on read.
   if (!listing.exchange) return <button className="icon-button" disabled aria-label={'Chưa xác định sàn của ' + listing.symbol} title="Chưa xác định sàn"><Star size={16} /></button>;
-  return <><button className={'icon-button ' + (selected ? 'starred' : '')} aria-label={(selected ? 'Bỏ theo dõi ' : 'Theo dõi ') + listing.symbol} aria-pressed={selected} onClick={() => toggle(listing)}><Star size={16} fill={selected ? 'currentColor' : 'none'} /></button>{storageError && <span role="alert" className="negative">{storageError}</span>}</>;
+  return <><button className={'icon-button ' + (selected ? 'starred' : '')} aria-label={(selected ? 'Bỏ theo dõi ' : 'Theo dõi ') + listing.symbol} aria-pressed={selected} disabled={!ready} onClick={() => toggle(listing)}><Star size={16} fill={selected ? 'currentColor' : 'none'} /></button>{storageError && <span role="alert" className="negative">{storageError}</span>}</>;
 }
 
 /** Vietnamese message for API client errors (kind/status come from user-api.mjs). */
@@ -184,3 +186,4 @@ export function Pagination({ page, hasNext, total, onChange }: { page: number; h
 }
 
 export function Note({ children }: { children: ReactNode }) { return <p className="note">{children}</p>; }
+

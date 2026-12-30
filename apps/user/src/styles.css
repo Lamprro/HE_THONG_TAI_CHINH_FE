@@ -908,3 +908,7 @@ td.flash { animation: flash 1.2s ease-out; }
 .local-ai-result summary > * { margin-inline-end: 0.7rem; }
 .local-ai-result .table-scroll { margin-top: 0.65rem; }
 .macro-filter-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+
+.account-notice { position: fixed; z-index: 100; bottom: 1rem; right: 1rem; max-width: min(420px, calc(100vw - 2rem)); padding: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #162536; border: 1px solid #8597ad; border-radius: 8px; color: #f1f5f9; box-shadow: 0 4px 12px #0006; }
+.account-notice span { flex-basis: 100%; }
+.account-notice button { padding: 6px 11px; }
