@@ -46,3 +46,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm build
+        env:
+          VITE_API_BASE_URL: http://127.0.0.1:59999
+          VITE_LIVE_FEED: 'off'
+      - run: npm ci
+        working-directory: apps/admin
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/admin
+      - run: pnpm run test:ui:mock
+        env:
+          PLAYWRIGHT_CHANNEL: chromium
