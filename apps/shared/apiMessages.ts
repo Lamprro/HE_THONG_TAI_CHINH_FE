@@ -159,7 +159,15 @@ const messages: Record<string, string> = {
   "Data version is no longer pending review": "Phiên bản này không còn chờ duyệt.",
   "Request JSON is malformed or a field has an invalid type/date/enum value": "Nội dung gửi lên sai định dạng hoặc có trường không hợp lệ.",
   "Duplicate news raw payload; no new data version will be created": "Dữ liệu tin trùng lặp. Hệ thống sẽ bỏ qua bước tạo phiên bản mới.",
-  "Canonical data updated": "Dữ liệu chuẩn đã được cập nhật."
+  "Canonical data updated": "Dữ liệu chuẩn đã được cập nhật.",
+  "Statement has no metadata stating its currency and unit_scale": "Báo cáo tài chính thiếu thông tin tiền tệ và đơn vị tính.",
+  "Statement does not state a verified currency and unit_scale": "Báo cáo tài chính chưa nêu rõ tiền tệ và đơn vị tính.",
+  "Currency and unit_scale stated with evidence; other UNKNOWN metadata remains unverified": "Tiền tệ và đơn vị tính có căn cứ. Các thông tin chưa xác định khác vẫn cần xác minh.",
+  "The database was busy or timed out; the operation can be retried": "Cơ sở dữ liệu bận hoặc quá thời gian. Có thể chạy lại thao tác.",
+  "The database refused the data: a constraint was violated": "Cơ sở dữ liệu từ chối dữ liệu vì vi phạm ràng buộc.",
+  "The database operation failed": "Thao tác với cơ sở dữ liệu bị lỗi.",
+  "Internal processing error": "Lỗi xử lý bên trong hệ thống.",
+  "The guest watchlist is busy. Please retry.": "Danh sách theo dõi đang được cập nhật. Vui lòng thử lại."
 };
 
 const prefixes: Record<string, string> = {
@@ -194,6 +202,8 @@ const prefixes: Record<string, string> = {
   "Data version not found: ": "Không tìm thấy data version: ",
   "Validation rule not found: ": "Không tìm thấy luật validation: ",
   "Unknown query parameter: ": "Tham số không được hỗ trợ: ",
+  "The database refused the data: constraint ": "Cơ sở dữ liệu từ chối dữ liệu vì vi phạm ràng buộc ",
+  "Upstream returned HTTP ": "Nguồn dữ liệu trả HTTP ",
   "Repeated query parameter: ": "Tham số bị lặp: ",
   "Unsupported dataset filter: ": "Bảng này không hỗ trợ bộ lọc: ",
   "Unsupported query options for ": "Tham số không phù hợp với thao tác "
@@ -211,6 +221,7 @@ const categories: Record<string, string> = {
   ADMIN_ACCESS_DENIED: 'Tài khoản không có quyền thực hiện thao tác này.',
   UNAUTHENTICATED: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
   METHOD_NOT_ALLOWED: 'Phương thức gửi yêu cầu không được hỗ trợ.',
+  DATA_REJECTED: 'Dữ liệu bị từ chối vì chưa đạt kiểm định.',
   INTERNAL_ERROR: 'Hệ thống đang gặp lỗi. Vui lòng thử lại sau.',
   VALIDATION: 'Dữ liệu gửi lên chưa hợp lệ. Hãy kiểm tra các trường đã nhập.',
 };
@@ -230,6 +241,10 @@ function translate(text: string): string | undefined {
   }
   const workflow = /^Workflow (\w+) could not write data: (.+)$/.exec(text);
   if (workflow) return 'Luồng ' + workflow[1] + ' không thể ghi dữ liệu. ' + (translate(workflow[2]) ?? workflow[2]);
+  const build = /^(\w+) (failed for|rejected) version (\S+?): (.+)$/.exec(text);
+  if (build) return 'Luồng ' + build[1] + (build[2] === 'rejected' ? ' từ chối phiên bản ' : ' gặp lỗi ở phiên bản ') + build[3] + ': ' + (translate(build[4]) ?? build[4]);
+  const traced = /^(.+) \(trace (\S+)\)$/.exec(text);
+  if (traced) return (translate(traced[1]) ?? traced[1]) + ' (mã theo dõi ' + traced[2] + ')';
   const symbol = /^Symbol not found: (.+) on provider (.+)\. Please check the security symbol\.$/.exec(text);
   if (symbol) return 'Không tìm thấy mã ' + symbol[1] + ' tại nguồn ' + symbol[2] + '.';
   const field = /^Field (\S+) must be (numeric|a finite number)$/.exec(text);

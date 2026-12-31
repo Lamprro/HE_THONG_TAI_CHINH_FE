@@ -39,6 +39,10 @@ test('a yes/no baseline rule or a missing score is never shown as a score of 0',
 test('translate validation and skip reasons while keeping historical diagnostics', () => {
   assert.equal(systemMessage('Index price data is valid'), 'Dữ liệu giá chỉ số hợp lệ');
   assert.equal(systemMessage('Nội dung cũ'), 'Nội dung cũ');
+  assert.equal(systemMessage('FINANCIAL_STATEMENT_BUILD rejected version v1: Statement does not state a verified currency and unit_scale'),
+    'Luồng FINANCIAL_STATEMENT_BUILD từ chối phiên bản v1: Báo cáo tài chính chưa nêu rõ tiền tệ và đơn vị tính.');
+  assert.equal(systemMessage('MARKET_PRICE_BUILD failed for version v2: The database operation failed (trace r1)'),
+    'Luồng MARKET_PRICE_BUILD gặp lỗi ở phiên bản v2: Thao tác với cơ sở dữ liệu bị lỗi. (mã theo dõi r1)');
   assert.match(systemMessage('Skipped 8 records in market_prices: 8 unchanged.'), /8 bản ghi không thay đổi/);
   assert.match(systemMessage('Workflow MARKET_PRICE_BUILD could not write data: Price payload requires a non-empty data array'), /thiếu mảng data/);
 });
