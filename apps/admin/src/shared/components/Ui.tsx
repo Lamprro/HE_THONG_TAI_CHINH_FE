@@ -26,7 +26,7 @@ export function Drawer({ title, subtitle, onClose, children }: { title: string; 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') closeRef.current();
       if (event.key === 'Tab' && dialog.current) {
-        const focusables = Array.from(dialog.current.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(el => !el.hasAttribute('disabled'));
+        const focusables = Array.from(dialog.current.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')).filter(el => !el.hasAttribute('disabled') && el.checkVisibility());
         if (!focusables.length) return;
         const first = focusables[0], last = focusables[focusables.length - 1];
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }

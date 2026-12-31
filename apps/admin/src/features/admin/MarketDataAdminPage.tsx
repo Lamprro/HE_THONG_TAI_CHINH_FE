@@ -189,7 +189,7 @@ export function MarketDataAdminPage() {
                 <h3 style={{ margin: 0 }}>Danh mục Chỉ số Thị trường</h3>
                 <span className="subtle">Các chỉ số được định nghĩa trong hệ thống (`market_indices`)</span>
               </div>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <button
                   className="primary-button"
                   disabled={seedIndicesMutation.isPending}
@@ -246,7 +246,7 @@ export function MarketDataAdminPage() {
 
             {selectedIndexCode && (
               <div className="admin-stack" style={{ marginTop: '1.5rem', background: 'var(--panel-alt, #f8fafc)', padding: '1rem', borderRadius: 4, border: '1px solid var(--border, #e2e8f0)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <h4>Giá đóng cửa &amp; Thành phần rổ chỉ số: <strong>{selectedIndexCode}</strong></h4>
                   {indexPricesQuery.data?.content && indexPricesQuery.data.content.length > 0 ? (
                     <Badge tone="green">{indexPricesQuery.data.content.length} PHIÊN CANONICAL</Badge>
@@ -255,7 +255,7 @@ export function MarketDataAdminPage() {
                   )}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '0.5rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: '1rem', marginTop: '0.5rem' }}>
                   {/* Prices */}
                   <div>
                     <h5 style={{ margin: '0 0 0.5rem' }}>Giá đóng cửa ({selectedIndexCode})</h5>

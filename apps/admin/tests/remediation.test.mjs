@@ -5,6 +5,7 @@ import {
   computeRowStatus,
   buildPriceRemediation,
   buildStatementRemediation,
+  tradingDate,
 } from '../src/features/admin/coverage';
 
 test('getLatestTradingWeekday rolls back weekend days to Friday', () => {
@@ -78,4 +79,19 @@ test('buildStatementRemediation supports configurable types and periods', () => 
   const incomeStatement = buildStatementRemediation('ACB', 'income_statement', 'year', 'VNDIRECT');
   assert.equal(incomeStatement.statement, 'income_statement');
   assert.equal(incomeStatement.period, 'year');
+});
+
+test('a daily price stored at Vietnamese midnight keeps its Vietnamese date', () => {
+  assert.equal(tradingDate('2026-11-19T17:00:00Z'), '2026-11-20');
+  assert.equal(tradingDate('2026-11-19T17:00:00+00:00'), '2026-11-20');
+  assert.equal(tradingDate('2026-11-20'), '2026-11-20');
+  assert.equal(tradingDate(null), null);
+  assert.equal(tradingDate('not a date'), null);
+  assert.equal(computeRowStatus(500, tradingDate('2026-11-19T17:00:00Z'), 8, '2026-11-20'), 'HEALTHY');
+});
+
+test('known calendar gaps define the remediation range', () => {
+  const selection = buildPriceRemediation('FPT', '2026-11-20', '2026-11-20', ['2026-10-07', '2026-09-03']);
+  assert.deepEqual([selection.startDate, selection.endDate], ['2026-09-03', '2026-10-07']);
+  assert.match(selection.reason, /2026-09-03 đến 2026-10-07/);
 });

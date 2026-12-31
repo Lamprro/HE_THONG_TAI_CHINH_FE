@@ -4,6 +4,7 @@ import { API_BASE, getJson, requestJson } from '../../shared/api/client';
 import type { AdminRuntime, AdminScheduler } from '../../shared/api/admin-contract';
 import { Badge, Panel, QueryState } from '../../shared/components/Ui';
 import { ApiResult } from './Records';
+import { dateTime } from '../../shared/utils/format';
 
 const schedulerLabels: Record<string, string> = {
   ingestion: 'Lấy dữ liệu theo lịch',
@@ -62,12 +63,14 @@ export function RuntimePage({ javaLoading, javaUp }: { javaLoading: boolean; jav
   const enabled = schedulers.filter(([, scheduler]) => scheduler.enabled).length;
 
   return <div className="admin-stack">
-    <Panel title="Kết nối dịch vụ" className="runtime-panel">
+    <Panel title="Kết nối dịch vụ" className="runtime-panel"
+      note={runtime.dataUpdatedAt ? `Kiểm tra lúc ${dateTime(new Date(runtime.dataUpdatedAt).toISOString())}${runtime.isError ? ' · lần kiểm tra mới nhất bị lỗi' : ''}` : 'Chưa có lần kiểm tra thành công'}
+      action={<button type="button" className="light-button" disabled={runtime.isFetching || python.isFetching} onClick={() => { void runtime.refetch(); void python.refetch(); }}>Kiểm tra lại</button>}>
       <dl className="runtime-grid">
         <div><dt>Java</dt><dd><Badge tone={javaLoading ? 'neutral' : javaUp ? 'green' : 'red'}>
           {javaLoading ? 'Đang kiểm tra' : javaUp ? 'Đã kết nối' : 'Không kết nối được'}</Badge></dd></div>
-        <div><dt>PostgreSQL</dt><dd><Badge tone={status?.database === 'UP' ? 'green' : status?.database === 'DOWN' ? 'red' : 'neutral'}>
-          {status?.database === 'UP' ? 'Đã kết nối' : status?.database === 'DOWN' ? 'Không kết nối được' : runtime.isPending ? 'Đang kiểm tra' : 'Chưa xác định'}</Badge></dd></div>
+        <div><dt>PostgreSQL</dt><dd><Badge tone={runtime.isError ? 'neutral' : status?.database === 'UP' ? 'green' : status?.database === 'DOWN' ? 'red' : 'neutral'}>
+          {runtime.isError ? 'Chưa xác định' : status?.database === 'UP' ? 'Đã kết nối' : status?.database === 'DOWN' ? 'Không kết nối được' : runtime.isPending ? 'Đang kiểm tra' : 'Chưa xác định'}</Badge></dd></div>
         <div><dt>Python</dt><dd><Badge tone={python.isError ? 'red' : python.data?.status === 'ok' ? 'green' : 'neutral'}>{pythonStatus}</Badge></dd></div>
       </dl>
       {python.isError && <p className="runtime-error" role="alert">{python.error.message} <button className="text-button" onClick={() => python.refetch()}>Thử lại Python</button></p>}

@@ -9,7 +9,7 @@
     "typecheck": "tsc -b",
     "preview": "vite preview",
     "test": "node --import ./tests/register.mjs --test tests/*.test.mjs",
-    "test:ui": "node tests/ui.mjs && node tests/admin-ui.mjs && node tests/flows-ui.mjs"
+    "test:ui": "node tests/ui.mjs && node tests/admin-ui.mjs && node tests/flows-ui.mjs && node tests/coverage-ui.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.2",

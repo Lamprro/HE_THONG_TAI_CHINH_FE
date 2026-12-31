@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 // Serves the production build and intercepts every API request. No live backend access.
-const root = resolve('dist');
+const root = resolve(process.env.FE_FIXTURE_DIST || 'dist');
 const server = createServer(async (req, res) => {
   const path = resolve(root, `.${req.url === '/' ? '/index.html' : req.url.split('?')[0]}`);
   if (!path.startsWith(`${root}\\`) && !path.startsWith(`${root}/`)) { res.writeHead(403).end(); return; }

@@ -11,6 +11,7 @@ import {
   buildStatementRemediation,
   computeRowStatus,
   getLatestTradingWeekday,
+  tradingDate,
 } from './coverage';
 
 interface PriceCoverageRow {
@@ -108,7 +109,7 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
 
   const capabilities = useQuery({
     queryKey: ['external-capabilities'],
-    queryFn: () => getJson<{ capabilities?: ExternalCapability[] }>(API_BASE, '/api/external-financial-data/capabilities').catch(() => ({ capabilities: [] })),
+    queryFn: () => getJson<{ capabilities?: ExternalCapability[] }>(API_BASE, '/api/external-financial-data/capabilities'),
     staleTime: 300000,
   });
 
@@ -137,14 +138,14 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
       const stmtRow = statementMap.get(priceRow.symbol);
       const prices = Number(priceRow.daily_prices || 0);
       const stmts = Number(stmtRow?.canonical_statements || 0);
-      const lastPrice = priceRow.last_price ? priceRow.last_price.slice(0, 10) : null;
+      const lastPrice = tradingDate(priceRow.last_price);
       
       const status = computeRowStatus(prices, lastPrice, stmts, latestTradingWeekday);
 
       return {
         symbol: priceRow.symbol,
         dailyPrices: prices,
-        firstPrice: priceRow.first_price ? priceRow.first_price.slice(0, 10) : '—',
+        firstPrice: tradingDate(priceRow.first_price) ?? '—',
         lastPrice: lastPrice || '—',
         missingAdjusted: Number(priceRow.missing_adjusted_close || 0),
         canonicalStatements: stmts,
@@ -168,8 +169,9 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
     [combinedRows, selectedSymbol]
   );
 
-  const remediatePrice = (symbol: string, lastPrice: string | null) => {
-    const selection = buildPriceRemediation(symbol, lastPrice, latestTradingWeekday);
+  const missingDates = gapsQuery.data?.missingDates ?? [];
+  const remediatePrice = (symbol: string, lastPrice: string | null, gaps: string[] = []) => {
+    const selection = buildPriceRemediation(symbol, lastPrice, latestTradingWeekday, gaps);
     onWorkflow?.(selection);
   };
 
@@ -270,7 +272,9 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
         </div>
       </div>
 
-      <QueryState query={priceCoverage} empty="Chưa có dữ liệu độ phủ từ hệ thống.">
+      {macroCoverage.isError && <p className="state-error" role="alert">Chưa tải được độ phủ vĩ mô. <button className="light-button" onClick={() => void macroCoverage.refetch()}>Thử lại độ phủ vĩ mô</button></p>}
+      {/* Without statement coverage every symbol would be reported as missing statements. */}
+      <QueryState query={priceCoverage.isSuccess && !statementCoverage.data ? statementCoverage : priceCoverage} empty="Chưa có dữ liệu độ phủ từ hệ thống.">
         <div className="table-scroll">
           <PaginatedTable>
             <thead>
@@ -315,10 +319,10 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
                     )}
                   </td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    {row.status === 'HEALTHY' ? (
+                    {row.status !== 'GAP_PRICE' ? row.status === 'HEALTHY' && (
                       <span className="subtle" style={{ fontSize: '0.8rem', marginRight: 6 }}>
                         <CheckCircle2 size={13} style={{ verticalAlign: 'middle', marginRight: 3, color: 'var(--positive, #10b981)' }} />
-                        Đủ dữ liệu
+                        Giá đã đến mốc
                       </span>
                     ) : (
                       <button
@@ -421,9 +425,15 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
             <div className="eyebrow">PHÂN TÍCH KHOẢNG THIẾU TỪ BACKEND (LỊCH GIAO DỊCH CHUẨN)</div>
             {gapsQuery.isFetching ? (
               <p className="subtle">Đang đối chiếu lịch giao dịch sàn...</p>
+            ) : gapsQuery.isError ? (
+              <p className="state-error" role="alert">Chưa đối chiếu được lịch giao dịch: {gapsQuery.error.message} <button className="light-button" onClick={() => void gapsQuery.refetch()}>Thử lại đối chiếu</button></p>
             ) : gapsQuery.data ? (
               <div style={{ marginTop: '0.5rem' }}>
                 <div style={{ display: 'flex', gap: '1rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+                  <div>
+                    <span className="subtle" style={{ fontSize: '0.75rem' }}>Khoảng đối chiếu: </span>
+                    <b>{gapsQuery.data.from} → {gapsQuery.data.to}</b>
+                  </div>
                   <div>
                     <span className="subtle" style={{ fontSize: '0.75rem' }}>Tổng phiên sàn: </span>
                     <b>{gapsQuery.data.totalCalendarDays ?? '—'}</b>
@@ -492,6 +502,7 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
                 </select>
               </label>
             </div>
+            {capabilities.isError && <p className="subtle" role="status">Chưa đọc được danh sách nguồn hỗ trợ từ dịch vụ Python. Danh sách trên là mặc định, chưa xác nhận nguồn có hỗ trợ báo cáo này.</p>}
           </div>
 
           <div className="detail-section">
@@ -502,9 +513,9 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
             <div className="toolbar" style={{ marginTop: '0.75rem', display: 'flex', gap: '0.5rem' }}>
               <button
                 className="primary-button"
-                disabled={selectedDetail.status === 'HEALTHY'}
+                disabled={gapsQuery.isFetching || (gapsQuery.isSuccess && gapsQuery.data.totalCalendarDays ? !missingDates.length : selectedDetail.status !== 'GAP_PRICE')}
                 onClick={() => {
-                  remediatePrice(selectedDetail.symbol, selectedDetail.lastPrice);
+                  remediatePrice(selectedDetail.symbol, selectedDetail.lastPrice, missingDates);
                 }}
               >
                 <PlayCircle size={15} style={{ marginRight: 4 }} />

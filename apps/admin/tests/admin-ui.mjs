@@ -5,7 +5,7 @@ import { resolve, extname } from 'node:path';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root = resolve('dist');
+const root = resolve(process.env.FE_FIXTURE_DIST || 'dist');
 const server = createServer(async (req, res) => {
   const path = resolve(root, `.${req.url === '/' ? '/index.html' : req.url.split('?')[0]}`);
   if (!path.startsWith(root + '/') && !path.startsWith(root + '\\')) return res.writeHead(403).end();
