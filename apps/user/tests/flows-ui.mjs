@@ -248,7 +248,7 @@ try {
       await go('/security/ABC?exchange=HOSE');
       await page.getByText('40.000 VND').waitFor();
       assert.match(await text('.security-title'), /ABC\s+HOSE[\s\S]*ABC Sài Gòn · Thép/);
-      assert.match(await text('.quote'), /Giá đã lưu · \d+\/\d+\/2026[\s\S]*FIXTURE_SOURCE/);
+      assert.match(await text('.quote'), /Giá đã lưu · \d+\/\d+\/\d{4}[\s\S]*FIXTURE_SOURCE/);
     });
 
     await check('U02 unknown symbol says not found; unavailable data is not called complete', async () => {
@@ -324,7 +324,7 @@ try {
       const tile = name => page.locator('.metric-tile').filter({ hasText: name });
       await tile('Revenue Growth YoY').waitFor();
       assert.match(await tile('Revenue Growth YoY').innerText(), /Không tính được\s+Thiếu số liệu cùng kỳ năm trước\s+Q2 · 30\/6\/2026 · Java tính/);
-      assert.match(await tile('ROAE trailing average 5 quarters').innerText(), /21,50\s*%\s+30\/9\/2026 · FIXTURE_SOURCE/);
+      assert.match(await tile('ROAE trailing average 5 quarters').innerText(), /21,5\s*%\s+30\/9\/2026 · FIXTURE_SOURCE/);
       assert.match(await main.innerText(), /Chưa có số liệu: .*Dividend yield/);
       const asked = seen.gets.filter(g => g.startsWith('/securities/compare')).at(-1);
       for (const code of ['EPS', 'BVPS', 'ROE', 'ROA', 'DEBT_TO_EQUITY', 'PE', 'PB']) assert.equal(new URL(api + asked).searchParams.get('codes').split(',').includes(code), false, code + ' has no data');

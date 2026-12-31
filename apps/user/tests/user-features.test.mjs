@@ -20,6 +20,8 @@ test('decimal displays values serialized in scientific notation without rounding
   assert.equal(decimal('3.2567425051243E+13'), '32.567.425.051.243');
   assert.equal(decimal('9.007199254740993E+15'), '9.007.199.254.740.993');
   assert.equal(decimal('-5E-3'), '-0,005');
+  assert.equal(decimal('48700.000000'), '48.700');
+  assert.equal(decimal('1659.180000'), '1.659,18');
 });
 
 test('date formats ISO dates cleanly into vi-VN string', () => {

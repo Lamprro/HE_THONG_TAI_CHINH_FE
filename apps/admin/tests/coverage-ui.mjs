@@ -20,6 +20,7 @@ const browser = await chromium.launch({ headless: true, channel: process.env.PLA
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 page.setDefaultTimeout(8000);
 const errors = [], writes = [];
+const gapListings = [];
 let statementsDown = true, gapsDown = true, runtimeDown = false, expired = false;
 page.on('pageerror', e => errors.push(e.message));
 
@@ -39,11 +40,12 @@ await page.route('**/api/**', async route => {
   if (path === '/api/health') return reply({ status: 'UP' });
   if (path === '/api/admin/console/runtime') return runtimeDown ? reply({ message: 'down' }, 503) : reply({ database: 'UP', timezone: 'Asia/Ho_Chi_Minh', schedulers: {}, adminWorkers: { commandsEnabled: false } });
   if (path === '/api/admin/console/summary') return reply({ jobs: [], commands: [], runs: [], versions: [], validation: [] });
-  const price = (symbol, extra = {}) => ({ symbol, daily_prices: 500, first_price: storedAt('2024-01-02'), last_price: storedAt(latest), missing_adjusted_close: 0, unknown_price_basis: 0, foreign_source_days: 0, ...extra });
-  if (path === '/api/admin/financial-data/quality/coverage') return reply({ observedAt: '2026-12-01T00:00:00Z', statements: [], securities: [price('FPT'), price('HPG', { last_price: storedAt('2026-10-02') }), price('NEW', { daily_prices: 0, first_price: null, last_price: null })] });
-  if (path === '/api/admin/financial-data/coverage') return statementsDown ? reply({ message: 'down' }, 503) : reply(['FPT', 'HPG'].map(symbol => ({ symbol, canonical_statements: 8, missing_publication: 1, missing_scope: 0 })));
+  const price = (symbol, extra = {}) => ({ symbol, exchange: 'HOSE', daily_prices: 500, first_price: storedAt('2024-01-02'), last_price: storedAt(latest), missing_adjusted_close: 0, unknown_price_basis: 0, foreign_source_days: 0, ...extra });
+  if (path === '/api/admin/financial-data/quality/coverage') return reply({ observedAt: '2026-12-01T00:00:00Z', statements: [], securities: [price('FPT'), price('HPG', { last_price: storedAt('2026-10-02') }), price('NEW', { daily_prices: 0, first_price: null, last_price: null }), price('HPG', { exchange: 'HNX', daily_prices: 7 })] });
+  if (path === '/api/admin/financial-data/coverage') return statementsDown ? reply({ message: 'down' }, 503) : reply(['FPT', 'HPG'].map(symbol => ({ symbol, exchange: 'HOSE', canonical_statements: 8, missing_publication: 1, missing_scope: 0 })));
   if (path === '/api/admin/macro/coverage') return reply([]);
   if (path === '/api/external-financial-data/capabilities') return reply({ message: 'python down' }, 503);
+  if (path === '/api/admin/financial-data/gaps') gapListings.push(url.searchParams.get('symbol') + ':' + url.searchParams.get('exchange'));
   if (path === '/api/admin/financial-data/gaps') return gapsDown ? reply({ message: 'down' }, 503) : reply({ symbol: 'FPT', type: 'PRICE', from: '2026-01-01', to: latest, totalCalendarDays: 200, presentDays: 198, missingCount: 2, missingDates: ['2026-09-03', '2026-10-07'] });
   if (path === '/api/admin/local-ai/auto') return reply({ enabled: false, mode: 'canonical', interval_minutes: 5 });
   if (/^\/api\/admin\/local-ai\/.*(publications|training-history|calls)$/.test(path)) return reply({ items: [], total: 0 });
@@ -87,7 +89,8 @@ try {
   await row('FPT').waitFor();
   assert.match(await row('FPT').innerText(), new RegExp('2024-01-02 → ' + latest), 'Vietnamese trading date, not the UTC day before');
   assert.match(await row('FPT').innerText(), /Có giá và BCTC/);
-  assert.match(await row('HPG').innerText(), /Giá chưa đến mốc/);
+  assert.match(await row('HPG').first().innerText(), /HOSE[\s\S]*Giá chưa đến mốc/);
+  assert.match(await row('HPG').nth(1).innerText(), /HNX\s+7\s/, 'the same ticker on another exchange keeps its own row');
 
   await row('FPT').getByRole('button', { name: 'FPT', exact: true }).click();
   const drawer = page.getByRole('dialog');
@@ -98,6 +101,7 @@ try {
   await drawer.getByRole('button', { name: 'Thử lại đối chiếu' }).click();
   await drawer.getByText('2 phiên', { exact: true }).waitFor();
   assert.match(await drawer.innerText(), new RegExp('2026-01-01 → ' + latest));
+  assert.deepEqual([...new Set(gapListings)], ['FPT:HOSE']);
   for (let i = 0; i < 25; i++) { await page.keyboard.press('Tab'); assert.ok(await drawer.evaluate(el => el.contains(document.activeElement)), 'focus stays in the drawer'); }
   if (shots) await page.screenshot({ path: `${shots}/admin-coverage-drawer-1280.png` });
   await page.setViewportSize({ width: 360, height: 800 });

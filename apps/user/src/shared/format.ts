@@ -2,7 +2,7 @@ export function text(value: unknown, fallback = '—'): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : fallback;
 }
 
-// Keep decimal strings exact. No multiplication by unitScale or conversion of bigint IDs.
+// Keep decimal strings exact; only trailing zeros of the stored scale are dropped. No multiplication by unitScale or conversion of bigint IDs.
 export function decimal(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   let raw = String(value);
@@ -19,8 +19,8 @@ export function decimal(value: unknown): string {
     raw = sign + expanded;
   }
   if (!/^-?\d+(\.\d+)?$/.test(raw)) return '—';
-  const [integer, fraction] = raw.split('.');
-  return integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (fraction ? ',' + fraction : '');
+  const [integer, fraction = ''] = raw.split('.');
+  return integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (/[1-9]/.test(fraction) ? ',' + fraction.replace(/0+$/, '') : '');
 }
 
 export function date(value: unknown): string {

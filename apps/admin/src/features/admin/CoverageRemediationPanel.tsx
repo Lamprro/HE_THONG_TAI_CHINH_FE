@@ -14,8 +14,12 @@ import {
   tradingDate,
 } from './coverage';
 
+// A ticker can be listed on more than one exchange, so rows are matched by listing.
+const listingKey = (row: { symbol: string; exchange?: string }) => `${row.symbol}:${row.exchange ?? ''}`;
+
 interface PriceCoverageRow {
   symbol: string;
+  exchange?: string;
   daily_prices: number | string;
   first_price: string | null;
   last_price: string | null;
@@ -26,6 +30,7 @@ interface PriceCoverageRow {
 
 interface StatementCoverageRow {
   symbol: string;
+  exchange?: string;
   canonical_statements: number | string;
   missing_publication: number | string;
   missing_scope: number | string;
@@ -80,7 +85,7 @@ interface GapResponse {
 export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selection: WorkflowSelection) => void }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'GAP_PRICE' | 'GAP_STATEMENTS' | 'HEALTHY'>('ALL');
-  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   // Statement drawer config state
   const [selectedStatementType, setSelectedStatementType] = useState('balance_sheet');
@@ -113,13 +118,6 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
     staleTime: 300000,
   });
 
-  const gapsQuery = useQuery({
-    queryKey: ['admin-symbol-gaps', selectedSymbol],
-    queryFn: () => getJson<GapResponse>(API_BASE, `/api/admin/financial-data/gaps?symbol=${selectedSymbol}&type=PRICE`),
-    enabled: !!selectedSymbol,
-    staleTime: 30000,
-  });
-
   const statementProviders = useMemo(() => {
     const list = capabilities.data?.capabilities?.filter(c => c.operation === 'FINANCIAL_STATEMENT' || c.operation === 'STATEMENTS') || [];
     const providers = list.map(c => c.provider.toUpperCase());
@@ -128,14 +126,14 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
 
   const statementMap = useMemo(() => {
     const map = new Map<string, StatementCoverageRow>();
-    statementCoverage.data?.forEach(row => map.set(row.symbol, row));
+    statementCoverage.data?.forEach(row => map.set(listingKey(row), row));
     return map;
   }, [statementCoverage.data]);
 
   const combinedRows = useMemo(() => {
     const list = priceCoverage.data?.securities || [];
     return list.map(priceRow => {
-      const stmtRow = statementMap.get(priceRow.symbol);
+      const stmtRow = statementMap.get(listingKey(priceRow));
       const prices = Number(priceRow.daily_prices || 0);
       const stmts = Number(stmtRow?.canonical_statements || 0);
       const lastPrice = tradingDate(priceRow.last_price);
@@ -143,7 +141,9 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
       const status = computeRowStatus(prices, lastPrice, stmts, latestTradingWeekday);
 
       return {
+        key: listingKey(priceRow),
         symbol: priceRow.symbol,
+        exchange: priceRow.exchange ?? '',
         dailyPrices: prices,
         firstPrice: tradingDate(priceRow.first_price) ?? '—',
         lastPrice: lastPrice || '—',
@@ -165,9 +165,17 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
   }, [combinedRows, search, filter]);
 
   const selectedDetail = useMemo(
-    () => combinedRows.find(r => r.symbol === selectedSymbol),
-    [combinedRows, selectedSymbol]
+    () => combinedRows.find(r => r.key === selectedKey),
+    [combinedRows, selectedKey]
   );
+
+  const gapsQuery = useQuery({
+    queryKey: ['admin-symbol-gaps', selectedKey],
+    queryFn: () => getJson<GapResponse>(API_BASE, `/api/admin/financial-data/gaps?${new URLSearchParams({
+      symbol: selectedDetail!.symbol, type: 'PRICE', ...(selectedDetail!.exchange && { exchange: selectedDetail!.exchange }) })}`),
+    enabled: !!selectedDetail,
+    staleTime: 30000,
+  });
 
   const missingDates = gapsQuery.data?.missingDates ?? [];
   const remediatePrice = (symbol: string, lastPrice: string | null, gaps: string[] = []) => {
@@ -290,16 +298,17 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
             </thead>
             <tbody>
               {filteredRows.map(row => (
-                <tr key={row.symbol}>
+                <tr key={row.key}>
                   <td>
                     <button
                       className="text-button"
                       style={{ fontWeight: 600, cursor: 'pointer' }}
-                      onClick={() => setSelectedSymbol(row.symbol)}
+                      onClick={() => setSelectedKey(row.key)}
                       title="Bấm để xem chi tiết tình trạng và giải pháp khắc phục"
                     >
                       {row.symbol}
                     </button>
+                    {row.exchange && <small> {row.exchange}</small>}
                   </td>
                   <td className="number">{row.dailyPrices.toLocaleString('vi-VN')}</td>
                   <td>
@@ -339,7 +348,7 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
                       className="light-button"
                       title={`Lấy báo cáo tài chính cho ${row.symbol} qua Workflow`}
                       onClick={() => {
-                        setSelectedSymbol(row.symbol);
+                        setSelectedKey(row.key);
                       }}
                     >
                       <Database size={13} style={{ marginRight: 3, verticalAlign: 'middle' }} />
@@ -391,14 +400,14 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
         <Drawer
           title={`Chi tiết độ phủ mã ${selectedDetail.symbol}`}
           subtitle={`Phiên giao dịch gần nhất: ${latestTradingWeekday}`}
-          onClose={() => setSelectedSymbol(null)}
+          onClose={() => setSelectedKey(null)}
         >
           <div className="detail-section">
             <div className="eyebrow">TÌNH TRẠNG HIỆN TẠI</div>
             <div className="detail-grid">
               <div>
                 <span>Mã chứng khoán</span>
-                <b>{selectedDetail.symbol}</b>
+                <b>{selectedDetail.symbol}{selectedDetail.exchange && ` · ${selectedDetail.exchange}`}</b>
               </div>
               <div>
                 <span>Trạng thái độ phủ</span>
