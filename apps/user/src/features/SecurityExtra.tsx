@@ -7,7 +7,9 @@ import { FinancialScenarioCard } from './FinancialScenarioCard';
 import { LocalForecastPanel } from './LocalForecastPanel';
 import { Note, Pagination, QueryState } from '../shared/ui';
 
-type Foreign = { id: string; tradingDate: string; buyVolume: string | null; sellVolume: string | null; volumeUnit: string; sourceCode: string };
+type Foreign = { id: string; tradingDate: string; buyVolume: string | null; sellVolume: string | null; volumeUnit: string; buyValue?: string | null; sellValue?: string | null; sourceCode: string };
+
+const whole = (value: unknown) => decimal(value === null || value === undefined ? null : String(Math.round(Number(value))));
 
 export function ForeignPanel({ symbol, exchange }: { symbol: string; exchange: string }) {
   const [days, setDays] = useState(90);
@@ -30,12 +32,12 @@ export function ForeignPanel({ symbol, exchange }: { symbol: string; exchange: s
   const known = nets.filter((n): n is number => n !== null);
   const total = known.length ? known.reduce((sum, n) => sum + n, 0) : null;
   const missing = rows.length - known.length;
-  return <section className="panel"><div className="panel-heading"><div><h2>Khối lượng giao dịch khối ngoại</h2><span className="muted">Khối lượng mua/bán đã lưu (CP) · ròng {known.length} phiên đủ hai chiều: <b className={direction(total)}>{compactVolume(total)}{total !== null && ' CP'}</b>{missing > 0 && ` · ${missing} phiên thiếu mua hoặc bán, không cộng`}</span></div><div className="segments">{[[30, '1T'], [90, '3T'], [180, '6T'], [365, '1N']].map(([v, l]) => <button key={v} className={days === v ? 'selected' : ''} onClick={() => setDays(Number(v))}>{l}</button>)}</div></div>
+  return <section className="panel"><div className="panel-heading"><div><h2>Giao dịch khối ngoại</h2><span className="muted">Khối lượng mua/bán đã lưu (CP) · ròng {known.length} phiên đủ hai chiều: <b className={direction(total)}>{compactVolume(total)}{total !== null && ' CP'}</b>{missing > 0 && ` · ${missing} phiên thiếu mua hoặc bán, không cộng`}</span></div><div className="segments">{[[30, '1T'], [90, '3T'], [180, '6T'], [365, '1N']].map(([v, l]) => <button key={v} className={days === v ? 'selected' : ''} onClick={() => setDays(Number(v))}>{l}</button>)}</div></div>
     <QueryState loading={query.isPending} error={query.error} empty={!rows.length} retry={query.refetch}>
       <div className="net-bars" role="img" aria-label="Khối lượng ròng khối ngoại theo phiên">{nets.map((n, i) => <span key={rows[i].id} title={`${date(rows[i].tradingDate)}: ${n === null ? 'thiếu dữ liệu' : compactVolume(n) + ' CP'}`} className={(n ?? 0) >= 0 ? 'up' : 'down'} style={{ height: `${Math.abs(n ?? 0) / max * 50}%` }} />)}</div>
-      <details><summary>Bảng chi tiết {rows.length} phiên</summary><div className="table-scroll price-history"><table><thead><tr><th>Phiên</th><th className="number">KL mua (CP)</th><th className="number">KL bán (CP)</th><th className="number">KL ròng (CP)</th><th>Nguồn</th></tr></thead><tbody>{[...rows].reverse().map((r, i) => { const n = nets[rows.length - 1 - i]; return <tr key={r.id}><td>{date(r.tradingDate)}</td><td className="number">{decimal(r.buyVolume === null ? null : String(Math.round(Number(r.buyVolume))))}</td><td className="number">{decimal(r.sellVolume === null ? null : String(Math.round(Number(r.sellVolume))))}</td><td className={'number ' + direction(n)}>{n === null ? '—' : decimal(String(Math.round(n)))}</td><td>{r.sourceCode}</td></tr>; })}</tbody></table></div></details>
+      <details><summary>Bảng chi tiết {rows.length} phiên</summary><div className="table-scroll price-history"><table><thead><tr><th>Phiên</th><th className="number">KL mua (CP)</th><th className="number">KL bán (CP)</th><th className="number">KL ròng (CP)</th><th className="number">GT mua (VND)</th><th className="number">GT bán (VND)</th><th className="number">GT ròng (VND)</th><th>Nguồn</th></tr></thead><tbody>{[...rows].reverse().map((r, i) => { const n = nets[rows.length - 1 - i]; const value = r.buyValue == null || r.sellValue == null ? null : Number(r.buyValue) - Number(r.sellValue); return <tr key={r.id}><td>{date(r.tradingDate)}</td><td className="number">{whole(r.buyVolume)}</td><td className="number">{whole(r.sellVolume)}</td><td className={'number ' + direction(n)}>{whole(n)}</td><td className="number">{whole(r.buyValue)}</td><td className="number">{whole(r.sellValue)}</td><td className={'number ' + direction(value)}>{whole(value)}</td><td>{r.sourceCode}</td></tr>; })}</tbody></table></div></details>
     </QueryState>
-    <Note>Dữ liệu canonical đã lưu; thiếu khối lượng giữ trống, không thay bằng 0. API chưa cung cấp giá trị mua/bán bằng VND. Khối ngoại trong phiên hiện tại xem ở Sổ lệnh (nguồn trực tiếp).</Note>
+    <Note>Dữ liệu canonical đã lưu; thiếu khối lượng hoặc giá trị giữ trống, không thay bằng 0. Giá trị VND do nguồn CafeF công bố. Khối ngoại trong phiên hiện tại xem ở Sổ lệnh (nguồn trực tiếp).</Note>
   </section>;
 }
 

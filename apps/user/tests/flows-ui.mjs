@@ -49,7 +49,7 @@ const isWeekday = iso => ![0, 6].includes(new Date(iso + 'T00:00:00Z').getUTCDay
 const sessions = Array.from({ length: 168 }, (_, i) => 167 - i).filter(o => isWeekday(day(o)));
 const holiday = day(sessions.splice(-8, 1)[0]), missingClose = sessions.at(-3);
 const prices = sessions.map(o => ({ id: 'price-' + o, close: o === missingClose ? null : String(90000 + o), open: String(89500 + o), high: String(91000 + o), low: String(89000 + o), volume: String(1000 + o), timestamp: midnightVn(day(o)), tradingDate: day(o), sourceCode: 'FIXTURE_SOURCE', currency: 'VND', priceBasis: 'UNADJUSTED' }));
-const foreign = Array.from({ length: 150 }, (_, i) => ({ id: 'f' + i, tradingDate: day(170 - i), buyVolume: '1600', sellVolume: i === 149 ? null : '1000', volumeUnit: 'SHARES', sourceCode: 'FIXTURE_SOURCE' }));
+const foreign = Array.from({ length: 150 }, (_, i) => ({ id: 'f' + i, tradingDate: day(170 - i), buyVolume: '1600', sellVolume: i === 149 ? null : '1000', volumeUnit: 'SHARES', buyValue: '80000000', sellValue: i === 149 ? null : '50000000', valueUnit: 'VND', sourceCode: 'FIXTURE_SOURCE' }));
 // ROE has a definition but no calculator and no rows, as in the real catalogue.
 const definitions = [['PRICE_TO_EARNINGS', 'P/E', 'x'], ['PRICE_TO_BOOK', 'P/B', 'x'], ['EPS_TR', 'EPS trailing', 'VND'], ['ROAE_TR_AVG5Q', 'ROAE trailing average 5 quarters', '%'], ['ROAA_TR_AVG5Q', 'ROAA trailing average 5 quarters', '%'],
   ['GROSS_MARGIN', 'Biên lợi nhuận gộp', '%'], ['NET_MARGIN', 'Biên lợi nhuận ròng', '%'], ['LIABILITIES_TO_EQUITY', 'Liabilities to equity', 'x'], ['DIVIDEND_YIELD', 'Dividend yield', '%'],
@@ -370,9 +370,9 @@ try {
       await box.locator('summary').click();
       const rows = box.locator('tbody tr');
       assert.equal(await rows.count(), 150);
-      assert.deepEqual(await box.locator('thead th').allInnerTexts(), ['Phiên', 'KL mua (CP)', 'KL bán (CP)', 'KL ròng (CP)', 'Nguồn']);
-      assert.doesNotMatch(await box.locator('.panel-heading').innerText(), /VND/);
-      assert.deepEqual((await rows.first().locator('td').allInnerTexts()).slice(1, 4), ['1.600', '—', '—']);
+      assert.deepEqual(await box.locator('thead th').allInnerTexts(), ['Phiên', 'KL mua (CP)', 'KL bán (CP)', 'KL ròng (CP)', 'GT mua (VND)', 'GT bán (VND)', 'GT ròng (VND)', 'Nguồn']);
+      assert.deepEqual((await rows.first().locator('td').allInnerTexts()).slice(1, 7), ['1.600', '—', '—', '80.000.000', '—', '—']);
+      assert.equal(await rows.nth(1).locator('td').nth(6).innerText(), '30.000.000');
       assert.equal(await rows.nth(1).locator('td').nth(3).innerText(), '600');
       assert.equal(await rows.first().locator('td').nth(3).getAttribute('class'), 'number ');
     });
