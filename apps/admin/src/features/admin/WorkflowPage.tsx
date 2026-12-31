@@ -18,6 +18,7 @@ export interface WorkflowSelection {
   operation?: string;
   source?: string;
   symbol?: string;
+  exchange?: string;
   startDate?: string;
   endDate?: string;
   reason?: string;
@@ -29,6 +30,7 @@ export function WorkflowPage({ initial = {}, onRun }: { initial?: WorkflowSelect
   const [operation, setOperation] = useState(initial.operation ?? 'OHLCV');
   const [source, setSource] = useState(initial.source ?? '');
   const [symbol, setSymbol] = useState(initial.symbol ?? '');
+  const [exchange, setExchange] = useState(initial.exchange ?? '');
   const [start, setStart] = useState(initial.startDate ?? '');
   const [end, setEnd] = useState(initial.endDate ?? today());
   const [statement, setStatement] = useState(initial.statement ?? 'balance_sheet');
@@ -43,6 +45,7 @@ export function WorkflowPage({ initial = {}, onRun }: { initial?: WorkflowSelect
   const sources = useQuery({ queryKey: ['sources'], queryFn: () => getJson<DataSource[]>(API_BASE, '/api/data-sources') });
   const jobs = useQuery({ queryKey: ['jobs'], queryFn: () => getJson<IngestionJob[]>(API_BASE, '/api/ingestion-jobs?activeOnly=false') });
   const securities = useQuery({ queryKey: ['securities'], queryFn: () => getJson<Security[]>(API_BASE, '/api/securities?activeOnly=false') });
+  const exchanges = [...new Set(securities.data?.filter(s => s.symbol === symbol.trim().toUpperCase()).map(s => String(s.exchange)))];
   const submit = useMutation({ mutationFn: (request: Row) => submitCommand(String(request.action), request.input, String(request.reason), String(request.idempotencyKey)), retry: false, onSuccess: result => { setCommand(String(result.id)); setReview(null); } });
   const prepare = () => {
     try {
@@ -54,12 +57,13 @@ export function WorkflowPage({ initial = {}, onRun }: { initial?: WorkflowSelect
       else {
         const dataSource = sources.data?.find(s => s.code === source && s.active);
         if (!dataSource || !symbol.trim()) throw new Error('Chọn nguồn đang bật và mã chứng khoán/chỉ số.');
+        if (exchanges.length > 1 && !exchanges.includes(exchange)) throw new Error('Mã này có trên nhiều sàn. Hãy chọn sàn.');
         if (start && start > end) throw new Error('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.');
         if (['OHLCV', 'INDEX_OHLCV', 'FOREIGN_TRADES'].includes(operation) && (!start || !end)) throw new Error('Chọn rõ khoảng ngày bắt đầu và kết thúc.');
         const parameters = JSON.parse(params);
         if (!parameters || Array.isArray(parameters) || typeof parameters !== 'object' || Object.values(parameters).some(v => typeof v !== 'string')) throw new Error('Tham số nâng cao phải là object chứa các giá trị chuỗi.');
         if (operation === 'FINANCIAL_STATEMENT') Object.assign(parameters, { statement, period, limit: period === 'quarter' ? '52' : '13' });
-        input = { operation, provider: dataSource.provider, dataSourceCode: source, symbol: symbol.trim().toUpperCase(), ...(start ? { startDate: start } : {}), ...(end && (operation !== 'RATIO' || start) ? { endDate: end } : {}), parameters };
+        input = { operation, provider: dataSource.provider, dataSourceCode: source, symbol: symbol.trim().toUpperCase(), ...(exchanges.includes(exchange) ? { exchange } : {}), ...(start ? { startDate: start } : {}), ...(end && (operation !== 'RATIO' || start) ? { endDate: end } : {}), parameters };
       }
       setReview({ action: mode, input, reason: reason.trim(), idempotencyKey: crypto.randomUUID() }); setError('');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Yêu cầu không hợp lệ.'); }
@@ -72,6 +76,7 @@ export function WorkflowPage({ initial = {}, onRun }: { initial?: WorkflowSelect
         <label>Loại dữ liệu<select aria-label="Loại dữ liệu" value={operation} onChange={e => setOperation(e.target.value)}>{operations.map(o => <option key={o}>{o}</option>)}</select></label>
         <label>Nguồn dữ liệu<select aria-label="Nguồn dữ liệu" value={source} onChange={e => setSource(e.target.value)}><option value="">Chọn nguồn…</option>{sources.data?.filter(s => s.active && s.sourceType === 'API').map(s => <option key={s.code} value={s.code}>{s.name} · {s.provider}</option>)}</select></label>
         <label>Mã chứng khoán/chỉ số<input aria-label="Mã chứng khoán/chỉ số" list="workflow-symbols" value={symbol} onChange={e => setSymbol(e.target.value)}/><datalist id="workflow-symbols">{securities.data?.map(s => <option key={s.id} value={s.symbol}/>)}</datalist></label>
+        {exchanges.length > 1 && <label>Sàn<select aria-label="Sàn" value={exchange} onChange={e => setExchange(e.target.value)}><option value="">Chọn sàn…</option>{exchanges.map(e => <option key={e}>{e}</option>)}</select></label>}
         <label>Từ ngày<input type="date" value={start} onChange={e => setStart(e.target.value)}/></label><label>Đến ngày<input type="date" value={end} onChange={e => setEnd(e.target.value)}/></label>
         {operation === 'FINANCIAL_STATEMENT' && <><label>Loại báo cáo<select value={statement} onChange={e => setStatement(e.target.value)}><option value="balance_sheet">Bảng cân đối kế toán</option><option value="income_statement">Kết quả kinh doanh</option><option value="cash_flow">Lưu chuyển tiền tệ</option></select></label><label>Chu kỳ<select value={period} onChange={e => setPeriod(e.target.value)}><option value="quarter">Quý · tối đa 52 kỳ theo nguồn</option><option value="year">Năm · tối đa 13 kỳ theo nguồn</option></select></label></>}
       </>}

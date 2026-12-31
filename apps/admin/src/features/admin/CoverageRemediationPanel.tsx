@@ -178,19 +178,20 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
   });
 
   const missingDates = gapsQuery.data?.missingDates ?? [];
-  const remediatePrice = (symbol: string, lastPrice: string | null, gaps: string[] = []) => {
+  const remediatePrice = (symbol: string, exchange: string, lastPrice: string | null, gaps: string[] = []) => {
     const selection = buildPriceRemediation(symbol, lastPrice, latestTradingWeekday, gaps);
-    onWorkflow?.(selection);
+    onWorkflow?.({ ...selection, exchange });
   };
 
   const remediateStatement = (
     symbol: string,
+    exchange: string,
     statement: string = selectedStatementType,
     period: string = selectedPeriod,
     source: string = selectedSource
   ) => {
     const selection = buildStatementRemediation(symbol, statement, period, source);
-    onWorkflow?.(selection);
+    onWorkflow?.({ ...selection, exchange });
   };
 
   return (
@@ -338,7 +339,7 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
                         className="light-button"
                         style={{ marginRight: 6 }}
                         title={`Bù đắp dữ liệu giá thiếu cho ${row.symbol} qua Workflow`}
-                        onClick={() => remediatePrice(row.symbol, row.lastPrice)}
+                        onClick={() => remediatePrice(row.symbol, row.exchange, row.lastPrice)}
                       >
                         <PlayCircle size={13} style={{ marginRight: 3, verticalAlign: 'middle' }} />
                         Bù giá
@@ -524,7 +525,7 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
                 className="primary-button"
                 disabled={gapsQuery.isFetching || (gapsQuery.isSuccess && gapsQuery.data.totalCalendarDays ? !missingDates.length : selectedDetail.status !== 'GAP_PRICE')}
                 onClick={() => {
-                  remediatePrice(selectedDetail.symbol, selectedDetail.lastPrice, missingDates);
+                  remediatePrice(selectedDetail.symbol, selectedDetail.exchange, selectedDetail.lastPrice, missingDates);
                 }}
               >
                 <PlayCircle size={15} style={{ marginRight: 4 }} />
@@ -533,7 +534,7 @@ export function CoverageRemediationPanel({ onWorkflow }: { onWorkflow?: (selecti
               <button
                 className="light-button"
                 onClick={() => {
-                  remediateStatement(selectedDetail.symbol, selectedStatementType, selectedPeriod, selectedSource);
+                  remediateStatement(selectedDetail.symbol, selectedDetail.exchange, selectedStatementType, selectedPeriod, selectedSource);
                 }}
               >
                 <Database size={15} style={{ marginRight: 4 }} />

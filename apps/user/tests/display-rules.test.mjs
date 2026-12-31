@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MAX_SYMBOLS, noValue, parseSymbols, preferred, rankable, shortReason } from '../src/shared/compare.ts';
 import { periodLabel, tradingToday, unitLabel } from '../src/shared/format.ts';
 import { listingQuote, parseVpsIndex, parseVpsQuote } from '../src/shared/live-parse.ts';
-import { macroDelta } from '../src/shared/macro-format.ts';
+import { computeMacroStats, macroDelta, withMissingPeriods } from '../src/shared/macro-format.ts';
 import { mergeSuggestions } from '../src/shared/search.ts';
 
 test('comparison input reports invalid, repeated and excess symbols instead of dropping them', () => {
@@ -67,6 +67,15 @@ test('macro change keeps its unit and gives no direction to an unchanged value',
   assert.equal(macroDelta(0, '%'), '0,0%');
   assert.match(macroDelta(-0.5, '%'), /^▼ -0,5%$/);
   assert.match(macroDelta(120, 'VND_PER_USD'), /^▲ \+120 VND_PER_USD$/);
+});
+
+test('a missing macro period stays visible and is never compared across', () => {
+  const rows = withMissingPeriods([{ date: '2022-12-31', value: '10' }, { date: '2023-12-31', value: '0' }, { date: '2025-12-31', value: '30' }], 'YEARLY');
+  assert.deepEqual(rows.map(row => [row.date.slice(0, 4), row.value]), [['2022', '10'], ['2023', '0'], ['2024', null], ['2025', '30']]);
+  const stats = computeMacroStats(rows);
+  assert.deepEqual([stats.delta, stats.min.date, stats.avg], [null, '2023-12-31', 40 / 3]);
+  const quarters = withMissingPeriods([{ date: '2025-09-30', value: '1' }, { date: '2026-03-31', value: '2' }], 'QUARTERLY');
+  assert.deepEqual(quarters.map(row => row.date.slice(0, 7)), ['2025-09', '2025-12', '2026-03']);
 });
 
 test('search keeps the same ticker on two exchanges; the business day follows Vietnam', () => {

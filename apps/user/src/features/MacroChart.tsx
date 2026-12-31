@@ -5,13 +5,14 @@ import {
   formatMacroValue,
   computeMacroStats,
   macroDelta,
+  withMissingPeriods,
   type MacroStats,
 } from '../shared/macro-format';
 
 export { formatMacroPeriod, formatMacroValue, computeMacroStats, type MacroStats };
 
 export function MacroInteractiveChart({
-  observations,
+  observations: stored,
   series,
   height = 320,
 }: {
@@ -20,6 +21,7 @@ export function MacroInteractiveChart({
   height?: number;
 }) {
   const gradientId = useId();
+  const observations = useMemo(() => withMissingPeriods(stored, series.frequency), [stored, series.frequency]);
   const [mode, setMode] = useState<'bar' | 'area'>(() => {
     // Default to 'bar' for percentage YoY or discrete frequencies, 'area' for large continuous datasets
     return observations.length <= 60 ? 'bar' : 'area';
@@ -41,7 +43,7 @@ export function MacroInteractiveChart({
     if (!observations.length) {
       return { min: 0, max: 1, zeroY: null, ticks: [], getX: () => 0, getY: () => 0, barWidth: 10 };
     }
-    const nums = observations.map(o => Number(o.value));
+    const nums = observations.filter(o => o.value !== null).map(o => Number(o.value));
     const rawMin = Math.min(...nums);
     const rawMax = Math.max(...nums);
     const pad = (rawMax - rawMin) * 0.1 || Math.abs(rawMax) * 0.05 || 1;
@@ -115,10 +117,16 @@ export function MacroInteractiveChart({
   // Paths for Line & Area mode
   const { linePath, areaPath } = useMemo(() => {
     if (!observations.length) return { linePath: '', areaPath: '' };
-    const points = observations.map((o, i) => `${i ? 'L' : 'M'}${getX(i).toFixed(1)},${getY(Number(o.value)).toFixed(1)}`).join(' ');
-    const baselineY = zeroY !== null ? zeroY : getY(min);
-    const area = `${points} L${getX(observations.length - 1).toFixed(1)},${baselineY.toFixed(1)} L${getX(0).toFixed(1)},${baselineY.toFixed(1)} Z`;
-    return { linePath: points, areaPath: area };
+    const baselineY = (zeroY !== null ? zeroY : getY(min)).toFixed(1);
+    // Each run of known periods is its own segment: the line breaks where a period is missing.
+    const segments: number[][] = [];
+    observations.forEach((o, i) => {
+      if (o.value === null) return;
+      if (i && observations[i - 1].value !== null) segments[segments.length - 1].push(i); else segments.push([i]);
+    });
+    const lines = segments.map(run => run.map((i, n) => `${n ? 'L' : 'M'}${getX(i).toFixed(1)},${getY(Number(observations[i].value)).toFixed(1)}`).join(' '));
+    const areas = segments.map((run, n) => `${lines[n]} L${getX(run[run.length - 1]).toFixed(1)},${baselineY} L${getX(run[0]).toFixed(1)},${baselineY} Z`);
+    return { linePath: lines.join(' '), areaPath: areas.join(' ') };
   }, [observations, getX, getY, zeroY, min]);
 
   // Pointer move handler
@@ -149,7 +157,7 @@ export function MacroInteractiveChart({
   const activeX = activeObs ? (mode === 'bar'
     ? marginLeft + (activeIndex + 0.5) * (plotWidth / observations.length)
     : getX(activeIndex)) : 0;
-  const activeY = activeObs ? getY(Number(activeObs.value)) : 0;
+  const activeY = !activeObs ? 0 : activeObs.value === null ? marginTop + plotHeight / 2 : getY(Number(activeObs.value));
 
   // Tooltip box positioning inside SVG bounds
   const tooltipWidth = 180;
@@ -235,7 +243,7 @@ export function MacroInteractiveChart({
         <div className="macro-stat-card">
           <span>Trung bình kỳ</span>
           <strong>{formatMacroValue(stats.avg, series.unit)}</strong>
-          <small>{observations.length} kỳ quan sát</small>
+          <small>{stored.length} kỳ quan sát{observations.length > stored.length && ` · thiếu ${observations.length - stored.length} kỳ`}</small>
         </div>
       </div>
 
@@ -247,7 +255,7 @@ export function MacroInteractiveChart({
           onPointerMove={handlePointerMove}
           onPointerLeave={() => setHoverIndex(null)}
           role="img"
-          aria-label={`Biểu đồ vĩ mô ${series.name} với ${observations.length} quan sát và cột giá trị`}
+          aria-label={`Biểu đồ vĩ mô ${series.name} với ${stored.length} quan sát và cột giá trị`}
         >
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -381,6 +389,7 @@ export function MacroInteractiveChart({
           {mode === 'bar' && (
             <g className="macro-bars">
               {observations.map((obs, i) => {
+                if (obs.value === null) return null;
                 const val = Number(obs.value);
                 const colStep = plotWidth / observations.length;
                 const colCenter = marginLeft + (i + 0.5) * colStep;
@@ -432,7 +441,7 @@ export function MacroInteractiveChart({
               <path d={linePath} fill="none" stroke="#57d6aa" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
 
               {/* Data points if <= 60 items */}
-              {observations.length <= 60 && observations.map((obs, i) => (
+              {observations.length <= 60 && observations.map((obs, i) => obs.value !== null && (
                 <circle
                   key={obs.id || i}
                   cx={getX(i)}
@@ -445,7 +454,7 @@ export function MacroInteractiveChart({
               ))}
 
               {/* Crosshair guide lines on hover */}
-              {hoverIndex !== null && activeObs && (
+              {hoverIndex !== null && activeObs && activeObs.value !== null && (
                 <g pointerEvents="none">
                   {/* Vertical crosshair */}
                   <line

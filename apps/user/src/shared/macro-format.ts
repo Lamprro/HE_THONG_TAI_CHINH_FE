@@ -60,6 +60,20 @@ export type MacroObservationItem = {
   sourceCode?: string;
 };
 
+/** Adds a row without a value for each period missing between two observations, so they never look consecutive. */
+export function withMissingPeriods<T extends MacroObservationItem>(observations: T[], frequency: string): (T | MacroObservationItem)[] {
+  const step = { YEARLY: 12, QUARTERLY: 3, MONTHLY: 1 }[frequency];
+  if (!step) return observations;
+  const month = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+  return observations.flatMap((row, i) => {
+    const gaps: MacroObservationItem[] = [];
+    if (i) for (let m = month(observations[i - 1].date) + step; m < month(row.date); m += step) {
+      gaps.push({ date: `${Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, '0')}-01`, value: null });
+    }
+    return [...gaps, row];
+  });
+}
+
 export type MacroStats = {
   latest: MacroObservationItem | undefined;
   max: MacroObservationItem | undefined;
@@ -73,15 +87,16 @@ export function computeMacroStats(observations: MacroObservationItem[]): MacroSt
   if (!observations.length) {
     return { latest: undefined, max: undefined, min: undefined, avg: 0, delta: null, totalChange: null };
   }
-  const nums = observations.map(o => Number(o.value)).filter(v => Number.isFinite(v));
+  const known = observations.filter(o => o.value !== null && Number.isFinite(Number(o.value)));
+  const nums = known.map(o => Number(o.value));
   if (!nums.length) {
     return { latest: undefined, max: undefined, min: undefined, avg: 0, delta: null, totalChange: null };
   }
   const maxVal = Math.max(...nums);
   const minVal = Math.min(...nums);
   const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
-  const max = observations.find(o => Number(o.value) === maxVal);
-  const min = observations.find(o => Number(o.value) === minVal);
+  const max = known.find(o => Number(o.value) === maxVal);
+  const min = known.find(o => Number(o.value) === minVal);
   const latest = observations.at(-1);
   const prev = observations.at(-2);
   const first = observations[0];

@@ -4,7 +4,7 @@ import { apiPage } from '../shared/api';
 import { Sparkline } from '../shared/charts';
 import { date, text, tradingToday, trimmed } from '../shared/format';
 import { liveEnabled } from '../shared/live';
-import { macroDelta } from '../shared/macro-format';
+import { macroDelta, withMissingPeriods } from '../shared/macro-format';
 import { fetchDailyUsdVnd } from '../shared/macro-live';
 import { Note, QueryState } from '../shared/ui';
 import { MacroInteractiveChart } from './MacroChart';
@@ -52,8 +52,8 @@ function short(value: string | null, unit: string): string {
 
 function MacroCard({ series, selected, onSelect }: { series: Series; selected: boolean; onSelect: () => void }) {
   const values = (series.trend ?? []).filter(o => o.value !== null);
-  const last = values.at(-1); const prev = values.at(-2);
-  const delta = last && prev ? Number(last.value) - Number(prev.value) : null;
+  const last = values.at(-1); const prev = withMissingPeriods(values as Observation[], series.frequency).at(-2);
+  const delta = last && prev && prev.value !== null ? Number(last.value) - Number(prev.value) : null;
   const displayName = viNames[series.code] || series.name;
   return <button
     className={'macro-card ' + (selected ? 'selected' : '')}
