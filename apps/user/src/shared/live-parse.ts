@@ -53,6 +53,12 @@ export function num(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** Board feeds send 0 for "no price yet"; a zero price is never real. */
+function priceOrNull(value: unknown): number | null {
+  const parsed = num(value);
+  return parsed !== null && parsed > 0 ? parsed : null;
+}
+
 function round(value: number, digits = 4): number {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
@@ -77,7 +83,7 @@ export function parseVpsQuote(raw: unknown): LiveQuote | null {
   const symbol = typeof row.sym === 'string' ? row.sym.trim().toUpperCase() : '';
   if (!/^[A-Z0-9]{1,20}$/.test(symbol)) return null;
   const price = num(row.lastPrice);
-  const reference = num(row.r);
+  const reference = priceOrNull(row.r);
   const hasPrice = price !== null && price > 0;
   const change = hasPrice && reference ? round(price - reference) : null;
   const lot = num(row.lot);
@@ -90,12 +96,12 @@ export function parseVpsQuote(raw: unknown): LiveQuote | null {
     market: MARKETS[String(row.marketId)] || String(row.marketId || ''),
     price: hasPrice ? price : null,
     reference,
-    ceiling: num(row.c),
-    floor: num(row.f),
-    open: num(row.openPrice),
-    high: num(row.highPrice),
-    low: num(row.lowPrice),
-    average: num(row.avePrice),
+    ceiling: priceOrNull(row.c),
+    floor: priceOrNull(row.f),
+    open: priceOrNull(row.openPrice),
+    high: priceOrNull(row.highPrice),
+    low: priceOrNull(row.lowPrice),
+    average: priceOrNull(row.avePrice),
     change,
     changePercent: change !== null && reference ? round(change / reference * 100, 2) : null,
     volume: lot !== null ? lot * VPS_LOT : null,
@@ -119,7 +125,7 @@ export function parseVpsIndex(raw: unknown): LiveIndex | null {
   const code = VPS_INDEX_CODES[String(row.mc)];
   if (!code) return null;
   const value = num(row.cIndex);
-  const reference = num(row.oIndex);
+  const reference = priceOrNull(row.oIndex);
   const parts = typeof row.ot === 'string' ? row.ot.split('|') : [];
   const change = value !== null && reference !== null && value > 0 ? round(value - reference, 2) : null;
   const volume = num(row.vol);
@@ -200,6 +206,12 @@ export function chunk<T>(values: T[], size: number): T[][] {
   const result: T[][] = [];
   for (let i = 0; i < values.length; i += size) result.push(values.slice(i, i + size));
   return result;
+}
+
+/** Board quotes are keyed by ticker only: never attach one to a listing on another exchange. */
+export function listingQuote(quotes: Record<string, LiveQuote> | undefined, listing: { symbol: string; exchange: string }): LiveQuote | undefined {
+  const quote = quotes?.[listing.symbol];
+  return quote && quote.market === listing.exchange ? quote : undefined;
 }
 
 /** Discard failed/disabled results and protect identity on detail pages. */

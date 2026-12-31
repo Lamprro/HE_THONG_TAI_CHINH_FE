@@ -47,6 +47,11 @@ export function formatMacroValue(val: string | number | null | undefined, unit: 
   return n.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + (unit ? ' ' + unit : '');
 }
 
+/** Signed change with an arrow; an unchanged value gets no direction. */
+export function macroDelta(delta: number, unit: string): string {
+  return (delta > 0 ? '▲ +' : delta < 0 ? '▼ -' : '') + formatMacroValue(Math.abs(delta), unit);
+}
+
 export type MacroObservationItem = {
   id?: string;
   date: string;

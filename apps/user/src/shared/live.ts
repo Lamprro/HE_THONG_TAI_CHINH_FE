@@ -88,7 +88,9 @@ export function useLiveQuotes(symbols: string[]) {
 }
 
 export function useLiveIndices() {
-  return useQuery({ queryKey: ['live-indices'], enabled: liveEnabled, staleTime: 8_000, refetchInterval: () => livePollInterval(), refetchIntervalInBackground: false, retry: 1, queryFn: ({ signal }) => fetchLiveIndices(signal) });
+  const query = useQuery({ queryKey: ['live-indices'], enabled: liveEnabled, staleTime: 8_000, refetchInterval: () => livePollInterval(), refetchIntervalInBackground: false, retry: 1, queryFn: ({ signal }) => fetchLiveIndices(signal) });
+  // A failed refresh keeps old data in the cache; do not present it as the current session.
+  return { ...query, data: liveEnabled && !query.isError ? query.data : undefined };
 }
 
 export const chartRanges = [

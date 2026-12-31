@@ -4,6 +4,7 @@ import { ArrowUpRight, Bot, Newspaper, Search } from 'lucide-react';
 import { apiData, apiPage, type Article, type Row } from '../shared/api';
 import { date, fixed, safeUrl, signed, text } from '../shared/format';
 import { useLiveQuotes } from '../shared/live';
+import { listingQuote } from '../shared/live-parse';
 import { AiNewsAnalysisCard } from './AiNewsAnalysis';
 import { Note, Pagination, QueryState, securityLink } from '../shared/ui';
 
@@ -45,7 +46,7 @@ export function ArticlePage({ id }: { id: string }) {
   return <div className="article-layout">
     <section className="panel article"><a className="back-link" href="#/news">← Tin tức</a><QueryState loading={query.isPending} error={query.error} retry={query.refetch}><p className="eyebrow">{article?.sourceName} · {date(article?.publishedAt)}{article?.author ? ' · ' + article.author : ''}</p><h1>{article?.title}</h1>{article?.sapo && <p className="article-lead">{article.sapo}</p>}<div className="article-body">{article?.contentText || 'Nguồn hiện chỉ có liên kết bài viết. Bạn có thể đọc nội dung tại trang gốc.'}</div>{article?.contentTruncated && <p className="inline-alert">Nội dung dài đã được rút gọn, đọc bản đầy đủ tại nguồn.</p>}{url && <a className="button" href={url} target="_blank" rel="noopener noreferrer">Đọc tại nguồn <ArrowUpRight size={15} /></a>}</QueryState></section>
     <aside>
-      <section className="panel"><div className="panel-heading"><h2>Mã liên quan</h2></div>{companies.length ? <ul className="plain-list">{companies.map(c => { const q = quotes.data?.[c.symbol]; const tone = q?.change == null ? '' : q.change > 0 ? 'positive' : q.change < 0 ? 'negative' : 'reference'; return <li key={c.companyId + c.symbol}><a href={securityLink(c.symbol, c.exchange)}><strong>{c.symbol}</strong> · {c.exchange} <span className={tone}>{fixed(q?.price)} {signed(q?.changePercent, 2, '%')}</span></a><small>{c.companyName} · liên kết {c.associationType === 'SOURCE_JOB' ? 'theo nguồn thu thập' : c.matchMethod}</small></li>; })}</ul> : <div className="state"><strong>Chưa liên kết doanh nghiệp</strong></div>}</section>
+      <section className="panel"><div className="panel-heading"><h2>Mã liên quan</h2></div>{companies.length ? <ul className="plain-list">{companies.map(c => { const q = listingQuote(quotes.data, c); const tone = q?.change == null ? '' : q.change > 0 ? 'positive' : q.change < 0 ? 'negative' : 'reference'; return <li key={c.companyId + c.symbol}><a href={securityLink(c.symbol, c.exchange)}><strong>{c.symbol}</strong> · {c.exchange} <span className={tone}>{q?.price != null && `${fixed(q.price)} nghìn VND ${signed(q.changePercent, 2, '%')}`}</span></a><small>{c.companyName} · liên kết {c.associationType === 'SOURCE_JOB' ? 'theo nguồn thu thập' : c.matchMethod}</small></li>; })}</ul> : <div className="state"><strong>Chưa liên kết doanh nghiệp</strong></div>}</section>
       <NewsAnalysis id={id} articleTitle={article?.title} />
     </aside>
   </div>;

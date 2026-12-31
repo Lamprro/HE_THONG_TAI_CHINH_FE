@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Bot, BookOpen, X, CheckCircle2, AlertTriangle, ShieldCheck, Quote, Sparkles, Building2, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { useDialog } from '../shared/dialog';
 import { date, text } from '../shared/format';
 import {
   parseAiData,
@@ -62,10 +63,12 @@ export function AiNewsAnalysisModal({
   const quality = text(row.qualityStatus, 'VALID');
   const createdAt = typeof row.createdAt === 'string' ? row.createdAt : undefined;
   const data = parseAiData(row.data);
+  const dialog = useDialog(onClose);
 
   return (
     <div className="dialog-backdrop" role="presentation" onClick={onClose}>
       <div
+        {...dialog}
         className="dialog large ai-analysis-dialog"
         role="dialog"
         aria-modal="true"

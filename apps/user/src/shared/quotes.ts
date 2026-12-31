@@ -8,7 +8,7 @@ export async function getStoredQuote(symbol: string, exchange: string, signal?: 
     const response = await apiData<{ security: Security; daily: Price | null; snapshot: Price | null }>('quote', [symbol], { exchange }, signal);
     const candidates = [response.data.daily, response.data.snapshot].filter((value): value is Price => value !== null);
     const price = candidates.sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
-    return { price: price?.close ?? null, currency: response.data.security.currency || '', asOf: price?.timestamp ?? null, source: price?.sourceCode || '', mode: 'stored' };
+    return { price: price?.close ?? null, currency: price?.currency || response.data.security.currency || '', asOf: price?.timestamp ?? null, source: price?.sourceCode || '', mode: 'stored' };
 }
 
 export async function getQuote(symbol: string, exchange: string, signal?: AbortSignal): Promise<Quote> {

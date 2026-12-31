@@ -320,7 +320,7 @@ td.wrap { white-space: normal; min-width: 200px; }
   .sidebar > div, .sidebar nav { display: flex; gap: 4px; margin: 0; }
   .sidebar nav a { white-space: nowrap; padding: 8px 9px; }
   .brand { margin-right: 8px; flex-shrink: 0; }
-  .brand small, .sidebar .nav-caption, .sidebar-bottom { display: none; }
+  .brand small, .sidebar .nav-caption, .sidebar > .sidebar-bottom { display: none; }
   .sidebar { min-height: 0; height: auto; }
   .quote-levels { flex-wrap: wrap; }
   .screener-form { grid-template-columns: 1fr; }

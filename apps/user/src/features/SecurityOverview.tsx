@@ -1,8 +1,9 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
 import { apiData, apiPage, type Article, type Data, type Row, type Security, type Statement } from '../shared/api';
-import { compactDecimal, date, decimal, text } from '../shared/format';
+import { compactDecimal, date, decimal, text, unitLabel } from '../shared/format';
 import { Note, QueryState } from '../shared/ui';
+import { basisName, scopeNames } from './SecurityFinance';
 
 export type DataStatus = {
   security: Security;
@@ -13,21 +14,23 @@ export type DataStatus = {
   availability: string; limitations: string[]; pointInTimeCertified: boolean;
 };
 type Compare = { asOf: string; definitions: { code: string; name: string; unit: string }[]; securities: (Security & { metrics: (Row & { metricCode: string; value: string | null; unit: string; asOfDate: string | null; metricState: string })[] })[] };
-type Matrix = { periods: { id: string; fiscalYear: number; periodType: string }[]; series: { code: string; name: string; unit: string; scope: string; values: Record<string, { value: string | null }> }[] };
+type Matrix = { periods: { id: string; fiscalYear: number; periodType: string }[]; series: { code: string; name: string; unit: string | null; unitScale: string | null; scope: string; basis: string; values: Record<string, { value: string | null }> }[] };
 
 const limitationNames: Record<string, string> = {
   PUBLICATION_DATES_INCOMPLETE: 'Thiếu ngày công bố báo cáo', REPORT_SCOPE_INCOMPLETE: 'Chưa rõ hợp nhất/riêng lẻ', PERIOD_BASIS_INCOMPLETE: 'Chưa rõ cơ sở kỳ (lũy kế/đơn quý)',
   PRICES_MISSING: 'Thiếu giá', STATEMENTS_MISSING: 'Thiếu báo cáo', METRICS_MISSING: 'Thiếu chỉ số',
 };
-const availabilityNames: Record<string, string> = { PARTIAL: 'Một phần', AVAILABLE_WITH_UNVERIFIED_HISTORY: 'Đủ nhóm dữ liệu, lịch sử chưa kiểm chứng', UNAVAILABLE: 'Chưa có dữ liệu' };
-export const keyMetricCodes = ['PRICE_TO_EARNINGS', 'PRICE_TO_BOOK', 'EPS', 'BVPS', 'ROE', 'ROA', 'GROSS_MARGIN', 'NET_MARGIN', 'DEBT_TO_EQUITY', 'DIVIDEND_YIELD', 'REVENUE_GROWTH_YOY', 'NET_INCOME_GROWTH_YOY'];
+const availabilityNames: Record<string, string> = { FULL: 'Đầy đủ', AVAILABLE: 'Đầy đủ',  PARTIAL: 'Một phần', AVAILABLE_WITH_UNVERIFIED_HISTORY: 'Đủ nhóm dữ liệu, lịch sử chưa kiểm chứng', UNAVAILABLE: 'Chưa có dữ liệu' };
+export const availabilityName = (value: string) => availabilityNames[value] || value;
+export const availabilityChip = (value: string) => ['FULL', 'AVAILABLE'].includes(value) ? 'ok' : ['PARTIAL', 'AVAILABLE_WITH_UNVERIFIED_HISTORY'].includes(value) ? 'warn' : 'bad';
+export const keyMetricCodes = ['PRICE_TO_EARNINGS', 'PRICE_TO_BOOK', 'EPS_TR', 'ROAE_TR_AVG5Q', 'ROAA_TR_AVG5Q', 'GROSS_MARGIN', 'NET_MARGIN', 'LIABILITIES_TO_EQUITY', 'DEBT_TO_EQUITY', 'DIVIDEND_YIELD', 'REVENUE_GROWTH_YOY', 'NET_INCOME_GROWTH_YOY', 'EPS', 'BVPS', 'ROE', 'ROA'];
 
 export function DataStatusCard({ status }: { status?: DataStatus }) {
   if (!status) return null;
-  const isFull = status.availability === 'FULL' || status.availability === 'AVAILABLE';
+  const isFull = availabilityChip(status.availability) === 'ok';
   const isUnverified = status.availability === 'AVAILABLE_WITH_UNVERIFIED_HISTORY';
-  const chipClass = isFull ? 'status-chip ok' : isUnverified ? 'status-chip warn' : 'status-chip bad';
-  return <section className="panel"><div className="panel-heading"><div><h2>Trạng thái dữ liệu</h2><span className="muted">Độ phủ dữ liệu đã lưu trong hệ thống cho mã này</span></div><span className={chipClass}>{isFull ? <CheckCircle2 size={14} /> : <CircleAlert size={14} />}{availabilityNames[status.availability] || status.availability}</span></div>
+  const chipClass = 'status-chip ' + availabilityChip(status.availability);
+  return <section className="panel"><div className="panel-heading"><div><h2>Trạng thái dữ liệu</h2><span className="muted">Độ phủ dữ liệu đã lưu trong hệ thống cho mã này</span></div><span className={chipClass}>{isFull ? <CheckCircle2 size={14} /> : <CircleAlert size={14} />}{availabilityName(status.availability)}</span></div>
     <div className="coverage-grid">
       <div><span>Giá ngày</span><strong>{decimal(status.prices.count)}</strong><small>{date(status.prices.firstTimestamp)} → {date(status.prices.lastTimestamp)}</small></div>
       <div><span>Báo cáo tài chính</span><strong>{decimal(status.statements.count)}</strong><small>Kỳ {date(status.statements.firstPeriodEnd)} → {date(status.statements.lastPeriodEnd)}</small></div>
@@ -41,7 +44,7 @@ export function DataStatusCard({ status }: { status?: DataStatus }) {
 
 function Bars({ title, unit, values }: { title: string; unit: string; values: { label: string; value: number | null; raw: string | null }[] }) {
   const max = Math.max(1, ...values.map(v => Math.abs(v.value ?? 0)));
-  return <div className="bars"><h3>{title}<small>{unit}</small></h3><div className="bars-row">{values.map(v => <div key={v.label} className="bar-col" title={v.raw ?? 'Không có dữ liệu'}><span className="bar-value">{compactDecimal(v.raw)}</span><span className={'bar ' + ((v.value ?? 0) < 0 ? 'neg' : '')} style={{ height: `${Math.abs(v.value ?? 0) / max * 100}%` }} /><span className="bar-label">{v.label}</span></div>)}</div></div>;
+  return <div className="bars"><h3>{title}<small>{unit}</small></h3><div className="bars-row">{values.map(v => <div key={v.label} className="bar-col" title={v.raw ?? 'Không có dữ liệu'}><span className="bar-value">{compactDecimal(v.raw)}</span>{v.value !== null && <span className={'bar ' + (v.value < 0 ? 'neg' : '')} style={{ height: `${Math.abs(v.value) / max * 100}%` }} />}<span className="bar-label">{v.label}</span></div>)}</div></div>;
 }
 
 function QuarterlyBars({ symbol, exchange }: { symbol: string; exchange: string }) {
@@ -49,7 +52,8 @@ function QuarterlyBars({ symbol, exchange }: { symbol: string; exchange: string 
   const matrix = query.data?.data;
   const pick = (code: string) => {
     const series = matrix?.series.find(s => s.code === code);
-    return { unit: series?.unit || '', values: (matrix?.periods || []).map(p => { const raw = series?.values[p.id]?.value ?? null; return { label: `${p.periodType}/${String(p.fiscalYear).slice(2)}`, raw, value: raw === null ? null : Number(raw) }; }) };
+    const origin = series ? `${unitLabel(series.unit, series.unitScale)} · ${scopeNames[series.scope] || series.scope} · ${basisName(series.basis)}` : 'Chưa có dữ liệu';
+    return { unit: origin, values: (matrix?.periods || []).map(p => { const raw = series?.values[p.id]?.value ?? null; return { label: `${p.periodType}/${String(p.fiscalYear).slice(2)}`, raw, value: raw === null ? null : Number(raw) }; }) };
   };
   const sales = pick('NET_SALES'); const profit = pick('NET_PROFIT_AFTER_TAX');
   return <section className="panel"><div className="panel-heading"><div><h2>Kết quả kinh doanh theo quý</h2><span className="muted">Giá trị đã lưu, 8 kỳ gần nhất, không cộng dồn hay quy đổi</span></div></div>
@@ -65,8 +69,14 @@ export function KeyMetrics({ symbol, exchange }: { symbol: string; exchange: str
   const metrics = [...(query.data?.data?.securities?.[0]?.metrics || []), ...(derived.data?.data?.securities?.[0]?.metrics || [])];
   const defs = [...(query.data?.data?.definitions || []), ...(derived.data?.data?.definitions || [])];
   const rows = keyMetricCodes.map(code => metrics.find(m => m.metricCode === code && m.metricState === 'AVAILABLE')).filter(Boolean) as Compare['securities'][0]['metrics'];
-  return <section className="panel"><div className="panel-heading"><div><h2>Chỉ số chính</h2><span className="muted">Giá trị mới nhất đã lưu theo từng chỉ số chuẩn hóa (P/E, P/B, ROE, ROA...)</span></div></div>
-    <QueryState loading={query.isPending || derived.isPending} error={query.error || derived.error} empty={!rows.length} retry={() => { void query.refetch(); void derived.refetch(); }}><div className="metric-tiles">{rows.map(m => <div key={m.metricCode + text(m.derived)} className="metric-tile"><span>{defs.find(d => d.code === m.metricCode)?.name || m.metricCode}</span><strong>{decimal(m.value === null ? null : Number(m.value).toFixed(2))}<small>{m.unit}</small></strong><small>{date(m.asOfDate)} · {m.derived ? 'Java tính' : text(m.sourceCode)}</small></div>)}</div></QueryState>
+  const absent = keyMetricCodes.filter(code => !rows.some(m => m.metricCode === code));
+  const nameOf = (code: string) => defs.find(d => d.code === code)?.name || code;
+  const ambiguous = absent.filter(code => metrics.some(m => m.metricCode === code && m.metricState === 'AMBIGUOUS'));
+  const missing = absent.filter(code => !ambiguous.includes(code));
+  return <section className="panel"><div className="panel-heading"><div><h2>Chỉ số chính</h2><span className="muted">Giá trị mới nhất đã lưu, mỗi chỉ số ghi ngày và nguồn riêng</span></div></div>
+    <QueryState loading={query.isPending || derived.isPending} error={query.error || derived.error} empty={!metrics.length} retry={() => { void query.refetch(); void derived.refetch(); }}><div className="metric-tiles">{rows.map(m => <div key={m.metricCode + text(m.derived)} className="metric-tile"><span>{defs.find(d => d.code === m.metricCode)?.name || m.metricCode}</span><strong>{m.value === null ? text(m.valueText) : decimal(Number(m.value).toFixed(2))}<small>{m.unit}</small></strong><small>{date(m.asOfDate)} · {m.derived ? 'Java tính' : text(m.sourceCode)}</small></div>)}</div>
+      {missing.length > 0 && <Note>Hệ thống chưa lưu giá trị hợp lệ cho: {missing.map(nameOf).join(', ')}.</Note>}
+      {ambiguous.length > 0 && <Note>Có nhiều giá trị cùng ngày, hệ thống không tự chọn: {ambiguous.map(nameOf).join(', ')}.</Note>}</QueryState>
   </section>;
 }
 
@@ -101,7 +111,7 @@ export function OverviewPanel({ security, coverage, openTab }: { security: Secur
       </section>
     </div>
     <div>
-      <section className="panel"><div className="panel-heading"><h2>Thông tin niêm yết</h2></div><dl className="stats">{[['Sàn', exchange], ['Loại', security.securityType], ['Ngày niêm yết', date(security.listedDate)], ['Mệnh giá', decimal(security.parValue)], ['Cổ phiếu lưu hành', decimal(security.sharesOutstanding)], ['Ngành', security.industryName], ['Lĩnh vực', security.sectorName]].map(([k, v]) => <div key={String(k)}><dt>{String(k)}</dt><dd>{text(v)}</dd></div>)}</dl></section>
+      <section className="panel"><div className="panel-heading"><h2>Thông tin niêm yết</h2></div><dl className="stats">{[['Sàn', exchange], ['Loại', security.securityType], ['Ngày niêm yết', date(security.listedDate)], ['Mệnh giá', decimal(security.parValue)], ['Cổ phiếu lưu hành', decimal(security.sharesOutstanding)], ['Ngành', security.industryName || 'Chưa có dữ liệu'], ['Lĩnh vực', security.sectorName]].map(([k, v]) => <div key={String(k)}><dt>{String(k)}</dt><dd>{text(v)}</dd></div>)}</dl></section>
       <QueryState loading={coverage.isPending} error={coverage.error} retry={coverage.refetch}>
         <DataStatusCard status={coverage.data?.data} />
       </QueryState>

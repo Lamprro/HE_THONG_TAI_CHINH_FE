@@ -5,11 +5,12 @@ export function mergeSuggestions(term: string, system: { symbol: string; exchang
   const q = term.trim().toUpperCase();
   if (!q) return [];
   const result: Suggestion[] = system.map(row => ({ symbol: row.symbol, exchange: row.exchange, name: row.companyName, inSystem: true }));
-  const known = new Set(result.map(row => row.symbol));
+  const listing = (symbol: string, exchange: string) => exchange + ':' + symbol;
+  const known = new Set(result.map(row => listing(row.symbol, row.exchange)));
   for (const [exchange, symbols] of Object.entries(lists)) {
     for (const symbol of symbols || []) {
       if (result.length >= limit * 2) break;
-      if (!known.has(symbol) && symbol.startsWith(q)) { result.push({ symbol, exchange, inSystem: false }); known.add(symbol); }
+      if (!known.has(listing(symbol, exchange)) && symbol.startsWith(q)) { result.push({ symbol, exchange, inSystem: false }); known.add(listing(symbol, exchange)); }
     }
   }
   // Exact ticker first, then prefix, then the rest (name matches from backend).

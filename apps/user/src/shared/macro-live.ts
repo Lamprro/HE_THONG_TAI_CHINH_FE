@@ -79,15 +79,18 @@ export async function fetchDailyUsdVnd(days: number, signal?: AbortSignal): Prom
   if (todayResult.status === 'fulfilled') {
     const payload = todayResult.value as { rates?: { VND?: number }; time_last_update_utc?: string };
     const rate = payload?.rates?.VND;
-    if (typeof rate === 'number' && Number.isFinite(rate)) {
-      byDate.set(today, {
-        id: `daily-${today}`,
-        date: today,
+    const updated = Date.parse(payload?.time_last_update_utc ?? '');
+    // The feed publishes once a day: use its own timestamp, never label an older rate as today's.
+    if (typeof rate === 'number' && Number.isFinite(rate) && Number.isFinite(updated)) {
+      const published = tradingToday(new Date(updated));
+      byDate.set(published, {
+        id: `daily-${published}`,
+        date: published,
         value: rate.toFixed(2),
         valueText: null,
         unit: 'VND_PER_USD',
-        sourceCode: 'EXCHANGERATE_LIVE (Hôm nay)',
-        storedAt: payload.time_last_update_utc ? new Date(payload.time_last_update_utc).toISOString() : nowIso,
+        sourceCode: 'EXCHANGERATE_LIVE',
+        storedAt: new Date(updated).toISOString(),
       });
     }
   }

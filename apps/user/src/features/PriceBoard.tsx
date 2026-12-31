@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { MarketRow } from '../shared/api';
-import { compactVolume, fixed, int, signed, trimmed } from '../shared/format';
-import { priceTone } from '../shared/live-parse';
+import { compactVolume, date, fixed, int, signed, trimmed } from '../shared/format';
+import { listingQuote, priceTone } from '../shared/live-parse';
 import type { LiveQuote } from '../shared/live';
 import { Follow, securityLink } from '../shared/ui';
 
@@ -13,7 +13,7 @@ const PAGE = 100;
 export function sortRows(rows: BoardRow[], quotes: Record<string, LiveQuote> | undefined, key: SortKey, desc: boolean): BoardRow[] {
   if (key === 'symbol') return [...rows].sort((a, b) => desc ? b.symbol.localeCompare(a.symbol) : a.symbol.localeCompare(b.symbol));
   const value = (row: BoardRow): number | null => {
-    const q = quotes?.[row.symbol];
+    const q = listingQuote(quotes, row);
     if (!q) return null;
     if (key === 'price') return q.price; if (key === 'change') return q.changePercent; if (key === 'volume') return q.volume;
     return q.foreignBuy === null || q.foreignSell === null ? null : q.foreignBuy - q.foreignSell;
@@ -30,8 +30,8 @@ export function PriceBoard({ rows, quotes, compact = false }: { rows: BoardRow[]
   const shown = sorted.slice(0, limit);
   // Remember last rendered price/volume per symbol so only real changes flash (not the first render).
   const seen = useRef(new Map<string, string>());
-  const changed = (symbol: string, field: string, value: unknown) => { const old = seen.current.get(symbol + field); return old !== undefined && old !== String(value); };
-  useEffect(() => { for (const row of shown) { const q = quotes?.[row.symbol]; if (q) { seen.current.set(row.symbol + 'p', String(q.price)); seen.current.set(row.symbol + 'v', String(q.volume)); } } });
+  const changed = (row: BoardRow, field: string, value: unknown) => { const old = seen.current.get(row.exchange + row.symbol + field); return old !== undefined && old !== String(value); };
+  useEffect(() => { for (const row of shown) { const q = listingQuote(quotes, row); if (q) { seen.current.set(row.exchange + row.symbol + 'p', String(q.price)); seen.current.set(row.exchange + row.symbol + 'v', String(q.volume)); } } });
   const head = (key: SortKey, label: string, extra = 'number', rowSpan = 2) => <th rowSpan={rowSpan} className={extra} aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'}><button className="sort" onClick={() => setSort(current => ({ key, desc: current.key === key ? !current.desc : key !== 'symbol' }))}>{label}{sort.key === key && (sort.desc ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}</button></th>;
   return <><div className="table-scroll"><table className="board">
     <thead>
@@ -41,11 +41,11 @@ export function PriceBoard({ rows, quotes, compact = false }: { rows: BoardRow[]
         {!compact && <th colSpan={2} className="group">Dư bán tốt nhất</th>}
         {head('volume', 'Tổng KL')}<th rowSpan={2} className="number">Cao</th><th rowSpan={2} className="number">Thấp</th>
         {!compact && head('foreign', 'NN ròng')}
-        <th rowSpan={2}>Giá đã lưu (VND)</th></tr>
+        <th rowSpan={2}>Giá đã lưu</th></tr>
       <tr>{!compact && <><th className="number">Giá</th><th className="number">KL</th></>}{head('price', 'Giá (nghìn VND)', 'number', 1)}<th className="number">+/-</th>{head('change', '%', 'number', 1)}{!compact && <><th className="number">Giá</th><th className="number">KL</th></>}</tr>
     </thead>
     <tbody>{shown.map(row => {
-      const q = quotes?.[row.symbol];
+      const q = listingQuote(quotes, row);
       const tone = priceTone(q?.price ?? null, q);
       const cell = (value: number | null | undefined) => <td className={'number ' + priceTone(value ?? null, q)}>{fixed(value)}</td>;
       const net = q && q.foreignBuy !== null && q.foreignSell !== null ? q.foreignBuy - q.foreignSell : null;
@@ -55,13 +55,13 @@ export function PriceBoard({ rows, quotes, compact = false }: { rows: BoardRow[]
         <td className="number reference">{fixed(q?.reference)}</td><td className="number ceiling">{fixed(q?.ceiling)}</td><td className="number floor">{fixed(q?.floor)}</td>
         {!compact && <>{cell(q?.bids[0]?.price)}<td className="number muted">{compactVolume(q?.bids[0]?.volume)}</td></>}
         {/* key on the value remounts the cell so the flash animation replays whenever the matched price changes */}
-        <td key={'p' + q?.price} className={'number strong ' + (changed(row.symbol, 'p', q?.price) ? 'flash ' : '') + tone}>{fixed(q?.price)}</td>
+        <td key={'p' + q?.price} className={'number strong ' + (changed(row, 'p', q?.price) ? 'flash ' : '') + tone}>{fixed(q?.price)}</td>
         <td className={'number ' + tone}>{signed(q?.change)}</td>
         <td className={'number ' + tone}>{signed(q?.changePercent, 2, '%')}</td>
         {!compact && <>{cell(q?.asks[0]?.price)}<td className="number muted">{compactVolume(q?.asks[0]?.volume)}</td></>}
-        <td key={'v' + q?.volume} className={'number' + (changed(row.symbol, 'v', q?.volume) ? ' flash' : '')}>{int(q?.volume)}</td>{cell(q?.high)}{cell(q?.low)}
+        <td key={'v' + q?.volume} className={'number' + (changed(row, 'v', q?.volume) ? ' flash' : '')}>{int(q?.volume)}</td>{cell(q?.high)}{cell(q?.low)}
         {!compact && <td className={'number ' + (net === null ? '' : net > 0 ? 'positive' : net < 0 ? 'negative' : '')}>{compactVolume(net)}</td>}
-        <td>{row.stored ? <>{trimmed(row.stored.close)}<small>{row.stored.tradingDate || '—'} · {row.stored.sourceCode || 'Chưa có nguồn'}</small></> : <span className="muted">—</span>}</td>
+        <td>{row.stored ? <>{trimmed(row.stored.close)} {row.stored.close !== null && (row.stored.currency || 'chưa rõ tiền tệ')}<small>{date(row.stored.tradingDate)} · {row.stored.sourceCode || 'Chưa có nguồn'}</small></> : <span className="muted">—</span>}</td>
       </tr>;
     })}</tbody>
   </table></div>

@@ -10,7 +10,7 @@ import { Follow, Note, Pagination, QueryState, securityLink, useTitle } from '..
 import { CandleChart } from './CandleChart';
 import { NewsPage } from './News';
 import { PriceChart } from './PriceChart';
-import { OverviewPanel, type DataStatus } from './SecurityOverview';
+import { availabilityChip, availabilityName, OverviewPanel, type DataStatus } from './SecurityOverview';
 import { FinancialMatrixPanel, LineageDialog, MetricsPanel } from './SecurityFinance';
 import { AiPanel, ForeignPanel, ReferencePanel } from './SecurityExtra';
 
@@ -37,7 +37,7 @@ export function SecurityPage({ symbol, exchange, initialTab }: { symbol: string;
   return <>
     <a className="back-link" href="#/securities"><ArrowLeft size={14} />Danh sách cổ phiếu</a>
     <div className="security-heading">
-      <div className="security-title"><span className="symbol-avatar">{symbol.slice(0, 3)}</span><div><h1>{symbol} <span className="exchange">{shownExchange || 'Sàn chưa chọn'}</span></h1><p>{security?.companyName || (status === 404 ? 'Mã chưa có trong hệ thống dữ liệu' : 'Đang tra cứu doanh nghiệp')}{security?.industryName ? ' · ' + security.industryName : ''}</p></div><Follow listing={{ symbol, exchange: shownExchange, companyName: security?.companyName }} /></div>
+      <div className="security-title"><span className="symbol-avatar">{symbol.slice(0, 3)}</span><div><h1>{symbol} <span className="exchange">{shownExchange || 'Sàn chưa chọn'}</span></h1><p>{security?.companyName || (status === 404 ? 'Mã chưa có trong hệ thống dữ liệu' : status === 409 ? 'Mã có trên nhiều sàn, hãy chọn sàn' : profile.isError ? 'Chưa tải được hồ sơ doanh nghiệp' : 'Đang tra cứu doanh nghiệp')}{security ? ' · ' + (security.industryName || 'Ngành: chưa có dữ liệu') : ''}</p></div><Follow listing={{ symbol, exchange: shownExchange, companyName: security?.companyName }} /></div>
       <QuoteBox symbol={symbol} exchange={exchange || security?.exchange || ''} quote={quote} liveDone={!live.isPending || live.isError} hasStored={Boolean(security)} loading={live.isFetching} error={live.error} refresh={() => live.refetch()} />
     </div>
     {status === 409 ? <ExchangePicker symbol={symbol} />
@@ -49,8 +49,8 @@ export function SecurityPage({ symbol, exchange, initialTab }: { symbol: string;
           <span>Giá đến: <b>{date(ds.prices.lastTimestamp)}</b> ({decimal(ds.prices.count)} phiên)</span>
           <span>BCTC đến: <b>{date(ds.statements.lastPeriodEnd)}</b> ({decimal(ds.statements.count)} kỳ)</span>
           <span>Chỉ số đến: <b>{date(ds.metrics.lastAsOfDate)}</b></span>
-          <span className={'status-chip ' + (ds.availability === 'PARTIAL' ? 'warn' : 'ok')} style={{ marginLeft: 'auto' }}>
-            {ds.availability === 'PARTIAL' ? 'Một phần' : 'Đầy đủ'}
+          <span className={'status-chip ' + availabilityChip(ds.availability)} style={{ marginLeft: 'auto' }}>
+            {availabilityName(ds.availability)}
           </span>
         </div>
       )}
@@ -93,13 +93,13 @@ function QuoteBox({ symbol, exchange, quote, liveDone, hasStored, loading, error
     const price = quote.price ?? quote.reference;
     return <div className="quote">
       <strong className={tone}>{fixed(price)} <small>nghìn VND</small></strong>
-      <span className={tone}>{signed(quote.change)} ({signed(quote.changePercent, 2, '%')}){quote.price == null ? ' · chưa khớp' : ''}</span>
+      <span className={tone}>{signed(quote.change)} ({signed(quote.changePercent, 2, '%')}){quote.price == null ? ' · Giá tham chiếu, chưa khớp lệnh' : ''}</span>
       <div className="quote-levels"><span className="reference">TC {fixed(quote.reference)}</span><span className="ceiling">Trần {fixed(quote.ceiling)}</span><span className="floor">Sàn {fixed(quote.floor)}</span><span>KL {int(quote.volume)}</span></div>
       <small>{liveSources.board} · báo giá nhận gần nhất (không có giờ khớp)<button className="icon-button" disabled={loading} onClick={refresh} aria-label="Cập nhật giá"><RefreshCw size={13} /></button></small>
     </div>;
   }
   if (!needStored) return <div className="quote"><strong>—</strong><span>{liveDone ? (error ? 'Nguồn trực tiếp lỗi: ' + error.message : 'Chưa có giá trực tiếp') : (!liveEnabled ? 'Nguồn trực tiếp đang tắt' : 'Đang lấy giá…')}</span></div>;
-  return <div className="quote"><strong>{decimal(stored.data?.price)} <small>{stored.data?.currency}</small></strong><span>Giá đã lưu · {date(stored.data?.asOf)}</span>{stored.isPending && <small>Đang đọc giá đã lưu…</small>}{stored.isError && <small role="alert">Không đọc được giá đã lưu.</small>}<small>{stored.data?.source}</small>
+  return <div className="quote"><strong>{decimal(stored.data?.price)} <small>{stored.data?.price != null ? stored.data.currency || 'chưa rõ tiền tệ' : ''}</small></strong><span>Giá đã lưu · {date(stored.data?.asOf)}</span>{stored.isPending && <small>Đang đọc giá đã lưu…</small>}{stored.isError && <small role="alert">Không đọc được giá đã lưu.</small>}<small>{stored.data?.source}</small>
     {(error || !liveEnabled) && <small className="negative" role="alert">{liveEnabled ? 'Nguồn trực tiếp chưa phản hồi: ' + error?.message : 'Nguồn trực tiếp đang tắt'}</small>}{liveEnabled && <button type="button" disabled={loading} onClick={refresh}>Thử lại nguồn trực tiếp</button>}</div>;
 }
 
@@ -160,16 +160,17 @@ function StoredPricePanel({ symbol, exchange }: { symbol: string; exchange: stri
   const fromDate = new Date(to + 'T00:00:00Z');
   fromDate.setUTCDate(fromDate.getUTCDate() - days);
   const from = fromDate.toISOString().slice(0, 10);
-  const query = useQuery({ queryKey: ['prices', symbol, exchange, from, to, page], staleTime: 1_800_000, queryFn: ({ signal }) => apiPage<Price>('prices', [symbol], { exchange, from, to, interval: '1d', size: 50, page }, signal) });
-  return <section className="panel"><div className="panel-heading"><div><h2>Giá đóng cửa đã lưu trong hệ thống</h2><span className="muted">Đơn vị {query.data?.items[0]?.currency || 'VND'} · có nguồn và cơ sở giá</span></div><div className="segments">{[[30, '1T'], [90, '3T'], [180, '6T'], [365, '1N']].map(([value, label]) => <button className={days === value ? 'selected' : ''} key={value} onClick={() => { setDays(Number(value)); setPage(0); }}>{label}</button>)}</div></div>
+  const query = useQuery({ queryKey: ['prices', symbol, exchange, from, to, page], staleTime: 1_800_000, queryFn: ({ signal }) => apiPage<Price>('prices', [symbol], { exchange, from, to, interval: '1d', size: 500, page }, signal) });
+  const storedUnit = [...new Set((query.data?.items || []).map(p => p.currency || 'chưa rõ tiền tệ'))].join(', ') || '—';
+  return <section className="panel"><div className="panel-heading"><div><h2>Giá đóng cửa đã lưu trong hệ thống</h2><span className="muted">Đơn vị {storedUnit} · {date(from)} – {date(to)} · có nguồn và cơ sở giá</span></div><div className="segments">{[[30, '1T'], [90, '3T'], [180, '6T'], [365, '1N']].map(([value, label]) => <button className={days === value ? 'selected' : ''} key={value} onClick={() => { setDays(Number(value)); setPage(0); }}>{label}</button>)}</div></div>
     <QueryState loading={query.isPending} error={query.error} empty={!query.data?.items.length} retry={query.refetch}>
       <PriceChart prices={query.data?.items || []} />
       <details style={{ marginTop: '1rem' }}><summary>Bảng chi tiết ({query.data?.items.length || 0} phiên) & Nguồn gốc giá</summary>
-        <div className="table-scroll price-history"><table><thead><tr><th>Phiên</th><th className="number">Mở</th><th className="number">Cao</th><th className="number">Thấp</th><th className="number">Đóng ({query.data?.items[0]?.currency || 'VND'})</th><th className="number">KL</th><th>Nguồn</th><th>Cơ sở</th><th>Hành động</th></tr></thead><tbody>{[...(query.data?.items || [])].reverse().map(p => <tr key={p.id}><td>{date(p.tradingDate)}</td><td className="number">{trimmed(p.open)}</td><td className="number">{trimmed(p.high)}</td><td className="number">{trimmed(p.low)}</td><td className="number">{trimmed(p.close)}</td><td className="number">{trimmed(p.volume)}</td><td>{p.sourceCode}</td><td>{p.priceBasis || '—'}</td><td><button style={{ padding: '0.2rem 0.5rem', fontSize: '0.8rem' }} onClick={() => setLineagePriceId(p.id)}>Nguồn giá</button></td></tr>)}</tbody></table></div>
+        <div className="table-scroll price-history"><table><thead><tr><th>Phiên</th><th className="number">Mở</th><th className="number">Cao</th><th className="number">Thấp</th><th className="number">Đóng ({storedUnit})</th><th className="number">KL</th><th>Nguồn</th><th>Cơ sở</th><th>Hành động</th></tr></thead><tbody>{[...(query.data?.items || [])].reverse().map(p => <tr key={p.id}><td>{date(p.tradingDate)}</td><td className="number">{trimmed(p.open)}</td><td className="number">{trimmed(p.high)}</td><td className="number">{trimmed(p.low)}</td><td className="number">{trimmed(p.close)}</td><td className="number">{trimmed(p.volume)}</td><td>{p.sourceCode}</td><td>{p.priceBasis || '—'}</td><td><button style={{ padding: '0.2rem 0.5rem', fontSize: '0.8rem' }} onClick={() => setLineagePriceId(p.id)}>Nguồn giá</button></td></tr>)}</tbody></table></div>
       </details>
     </QueryState>
     {query.data && (page > 0 || query.data.hasNext) && <Pagination page={page} hasNext={query.data.hasNext} total={query.data.total} onChange={setPage} />}
-    <Note>Dữ liệu chuẩn hóa từ backend (canonical, phiên bản ACTIVATED). Bấm "Nguồn giá" để đối chiếu raw payload, version và nhà cung cấp.</Note>
+    <Note>Chỉ có các ngày hệ thống đã lưu; ngày nghỉ và phiên thiếu không được tự điền. Dữ liệu chuẩn hóa từ backend (canonical, phiên bản ACTIVATED). Bấm "Nguồn giá" để đối chiếu raw payload, version và nhà cung cấp.</Note>
     {lineagePriceId && <LineageDialog kind="price" symbol={symbol} exchange={exchange} id={lineagePriceId} onClose={() => setLineagePriceId('')} />}
   </section>;
 }
@@ -177,7 +178,7 @@ function StoredPricePanel({ symbol, exchange }: { symbol: string; exchange: stri
 function ProfilePanel({ security }: { security?: Security }) {
   const company = security?.company;
   const website = safeUrl(company?.website);
-  return <section className="panel profile"><div className="panel-heading"><h2>{security?.companyName}</h2>{security?.companyId && <a className="button" style={{ padding: '0.25rem 0.6rem', fontSize: '0.85rem' }} href={'#/company/' + encodeURIComponent(security.companyId)}>Xem hồ sơ công ty đầy đủ ↗</a>}</div><dl>{[['Ngành', security?.industryName], ['Mã công ty', company?.companyCode], ['Trụ sở', company?.headquarters], ['Ngày thành lập', date(company?.foundedDate)], ['Tiền tệ', security?.currency]].map(([label, value]) => <div key={String(label)}><dt>{String(label)}</dt><dd>{text(value)}</dd></div>)}</dl><p>{text(company?.description, 'Hồ sơ doanh nghiệp chưa có phần giới thiệu.')}</p>{website && <a href={website} target="_blank" rel="noopener noreferrer">Website doanh nghiệp ↗</a>}</section>;
+  return <section className="panel profile"><div className="panel-heading"><h2>{security?.companyName}</h2>{security?.companyId && <a className="button" style={{ padding: '0.25rem 0.6rem', fontSize: '0.85rem' }} href={'#/company/' + encodeURIComponent(security.companyId)}>Xem hồ sơ công ty đầy đủ ↗</a>}</div><dl>{[['Ngành', security?.industryName || 'Chưa có dữ liệu'], ['Mã công ty', company?.companyCode], ['Trụ sở', company?.headquarters], ['Ngày thành lập', date(company?.foundedDate)], ['Tiền tệ', security?.currency]].map(([label, value]) => <div key={String(label)}><dt>{String(label)}</dt><dd>{text(value)}</dd></div>)}</dl><p>{text(company?.description, 'Hồ sơ doanh nghiệp chưa có phần giới thiệu.')}</p>{website && <a href={website} target="_blank" rel="noopener noreferrer">Website doanh nghiệp ↗</a>}</section>;
 }
 
 export type { Row };

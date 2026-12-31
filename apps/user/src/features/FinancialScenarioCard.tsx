@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { Bot, BookOpen, X, TrendingUp, TrendingDown, Target, ShieldCheck, Sparkles, AlertCircle } from 'lucide-react';
+import { useDialog } from '../shared/dialog';
 import { date, decimal, text } from '../shared/format';
 import {
   parseScenarioData,
@@ -56,22 +57,17 @@ export function FinancialScenarioModal({
     ? date(String(row.forecastPeriodStart)) + ' – ' + date(String(row.forecastPeriodEnd))
     : data.horizon_period;
   const titleId = useId();
-  const closeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const previous = document.activeElement;
-    closeButton.current?.focus();
-    return () => { if (previous instanceof HTMLElement) previous.focus(); };
-  }, []);
+  const dialog = useDialog(onClose);
 
   return (
     <div className="dialog-backdrop" role="presentation" onClick={onClose}>
       <div
+        {...dialog}
         className="dialog large ai-analysis-dialog financial-scenario-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={e => e.stopPropagation()}
-        onKeyDown={event => { if (event.key === 'Escape') onClose(); }}
       >
         <div className="ai-modal-header">
           <div><div className="header-meta">
@@ -83,7 +79,7 @@ export function FinancialScenarioModal({
           </div>
           <h2 id={titleId}><Bot size={19} aria-hidden="true"/> Kịch bản tài chính</h2>
           {period && <p className="muted">Kỳ dự báo {period}</p>}</div>
-          <button ref={closeButton} className="icon-button close-button" onClick={onClose} aria-label="Đóng popup">
+          <button className="icon-button close-button" onClick={onClose} aria-label="Đóng popup">
             <X size={18} />
           </button>
         </div>

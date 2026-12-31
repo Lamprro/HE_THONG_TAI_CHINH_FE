@@ -2,6 +2,7 @@ import { apiMessage } from '../../../shared/apiMessages';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiBase } from './api';
+import { useDialog } from './dialog';
 import { validateWatchlistResponse } from './watchlist';
 
 const USER_TOKEN_KEY = 'financial-user.auth-token.v1';
@@ -95,6 +96,7 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
   const [verificationAttempt, setVerificationAttempt] = useState(0);
   const [mergeError, setMergeError] = useState('');
   const [logoutError, setLogoutError] = useState('');
+  const [expired, setExpired] = useState(false);
   const [mergeBusy, setMergeBusy] = useState(false);
   const mergeLock = useRef(false);
   const [modalTab, setModalTab] = useState<'login' | 'register' | null>(null);
@@ -111,6 +113,13 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
     setMergeError('');
     void queryClient.cancelQueries({ queryKey: ['watchlist'] });
     queryClient.removeQueries({ queryKey: ['watchlist'] });
+  };
+
+  /** The server rejected the token: say so instead of silently turning into a guest. */
+  const expireSession = (expectedToken?: string) => {
+    if (expectedToken && active.current !== expectedToken) return;
+    clearSession();
+    setExpired(true);
   };
 
   const loadMe = async (activeToken: string, signal?: AbortSignal): Promise<UserProfile> => {
@@ -138,7 +147,7 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
       })
       .catch(error => {
         if (controller.signal.aborted || active.current !== token) return;
-        if (error instanceof SessionError && error.invalid) clearSession();
+        if (error instanceof SessionError && error.invalid) expireSession();
         else setVerificationError('Chưa xác minh được phiên. Thử lại khi kết nối ổn định hoặc đăng xuất.');
       })
       .finally(() => { if (!controller.signal.aborted && active.current === token) setLoading(false); });
@@ -157,13 +166,13 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
         headers: { Accept: 'application/json', Authorization: `Bearer ${activeToken}` },
       });
       if (!response.ok) {
-        if (response.status === 401 && active.current === activeToken) clearSession();
-        throw new Error('Không thể đồng bộ danh sách khách.');
+        if (response.status === 401) expireSession(activeToken);
+        throw new Error(await parseErrorMessage(response, 'Chưa xác nhận đồng bộ danh sách khách. Thử lại để kiểm tra và hợp nhất.'));
       }
       validateWatchlistResponse(await response.json(), 'ACCOUNT');
       if (active.current === activeToken) markMerge(null);
-    } catch {
-      if (active.current === activeToken) setMergeError('Chưa xác nhận đồng bộ danh sách khách. Thử lại để kiểm tra và hợp nhất.');
+    } catch (error) {
+      if (active.current === activeToken) setMergeError(error instanceof Error ? error.message : 'Chưa xác nhận đồng bộ danh sách khách. Thử lại để kiểm tra và hợp nhất.');
     } finally {
       mergeLock.current = false;
       setMergeBusy(false);
@@ -179,6 +188,7 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
     setToken(accessToken);
     setVerificationError('');
     setLogoutError('');
+    setExpired(false);
     setModalTab(null);
     await mergeGuest(accessToken, current);
   };
@@ -242,13 +252,14 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
       login,
       register,
       logout,
-      clearSession,
+      clearSession: expireSession,
       isCurrentSession: expectedToken => active.current === expectedToken,
       openAuth: (tab = 'login') => { if (!active.current && !mergeLock.current) setModalTab(tab); },
     }}>
       {children}
-      {(verificationError || mergeError || mergeBusy || logoutError) && <aside className="account-notice" role="status">
+      {(verificationError || mergeError || mergeBusy || logoutError || expired) && <aside className="account-notice" role="status">
         {verificationError && <><span>{verificationError}</span><button disabled={loading} onClick={() => setVerificationAttempt(n => n + 1)}>Thử xác minh lại</button><button onClick={() => void logout()}>Đăng xuất</button></>}
+        {expired && <><span>Phiên đăng nhập không còn hợp lệ hoặc đã hết hạn. Hãy đăng nhập lại.</span><button onClick={() => { setExpired(false); setModalTab('login'); }}>Đăng nhập lại</button><button onClick={() => setExpired(false)}>Đóng</button></>}
         {logoutError && <><span>{logoutError}</span><button onClick={() => setLogoutError('')}>Đóng</button></>}
         {mergeBusy && <span>Đang đồng bộ danh sách khách.</span>}
         {mergeError && <><span>{mergeError}</span><button disabled={mergeBusy || !user} onClick={() => { if (token && user) void mergeGuest(token, user); }}>Thử đồng bộ lại</button></>}
@@ -288,10 +299,14 @@ function AuthModal({
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // State updates after the next render; the ref also stops a second submit in the same tick.
+  const sending = useRef(false);
+  const dialog = useDialog(onClose);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (sending.current) return;
+    sending.current = true;
     setError('');
     setBusy(true);
     try {
@@ -300,13 +315,14 @@ function AuthModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Có lỗi xảy ra.');
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
 
   return (
-    <div className="auth-backdrop" role="dialog" aria-modal="true" aria-label={tab === 'login' ? 'Đăng nhập' : 'Đăng ký tài khoản'}>
-      <div className="auth-modal">
+    <div className="auth-backdrop">
+      <div {...dialog} className="auth-modal" role="dialog" aria-modal="true" aria-label={tab === 'login' ? 'Đăng nhập' : 'Đăng ký tài khoản'}>
         <div className="auth-modal-head">
           <div className="auth-tabs">
             <button type="button" className={tab === 'login' ? 'active' : ''} onClick={() => { setTab('login'); setError(''); }}>Đăng nhập</button>

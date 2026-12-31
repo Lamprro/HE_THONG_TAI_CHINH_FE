@@ -11,7 +11,7 @@ export type Price = { id: string; close: string | null; open?: string | null; hi
 export type MarketRow = Listing & { close: string | null; changePercent: string | null; volume: string | null; tradingDate: string | null; currency: string; sourceCode: string | null; onLatestStoredSession: boolean };
 export type Market = { latestStoredTradingDate: string | null; securities: MarketRow[]; indices: (Row & { code: string; name: string; close: string | null; tradingDate: string | null })[]; breadth: Record<string, number> };
 export type Article = { id: string; title: string; sapo: string | null; url: string | null; publishedAt: string | null; sourceName: string; hasContent: boolean; contentText?: string | null };
-export type Statement = { id: string; statementType: string; fiscalYear: number; periodType: string; reportScope: string; periodBasis: string; currency: string; unitScale: string | null; sourceCode: string; publishedAt: string | null; items?: { code: string; name: string; value: string | null; unit: string | null }[] };
+export type Statement = { id: string; statementType: string; fiscalYear: number; periodType: string; reportScope: string; periodBasis: string; currency: string; unitScale: string | null; sourceCode: string; publishedAt: string | null; revision?: number | null; items?: { code: string; name: string; value: string | null; unit: string | null }[] };
 
 const defaultLocalApiBase = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname)
   ? `http://${window.location.hostname}:8080`

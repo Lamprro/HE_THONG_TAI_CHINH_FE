@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Bot } from 'lucide-react';
 import { apiData, apiPage, type Row } from '../shared/api';
-import { compactVolume, date, decimal, text, tradingToday } from '../shared/format';
+import { compactVolume, date, decimal, direction, text, tradingToday } from '../shared/format';
 import { FinancialScenarioCard } from './FinancialScenarioCard';
 import { LocalForecastPanel } from './LocalForecastPanel';
 import { Note, Pagination, QueryState } from '../shared/ui';
@@ -11,22 +11,31 @@ type Foreign = { id: string; tradingDate: string; buyVolume: string | null; sell
 
 export function ForeignPanel({ symbol, exchange }: { symbol: string; exchange: string }) {
   const [days, setDays] = useState(90);
-  const [page, setPage] = useState(0);
   const to = tradingToday();
   const fromDate = new Date(to + 'T00:00:00Z'); fromDate.setUTCDate(fromDate.getUTCDate() - days);
   const from = fromDate.toISOString().slice(0, 10);
-  const query = useQuery({ queryKey: ['foreign', symbol, exchange, from, page], staleTime: 1_800_000, queryFn: ({ signal }) => apiPage<Foreign>('foreignTrades', [symbol], { exchange, from, to, page, size: 100 }, signal) });
-  const rows = query.data?.items || [];
+  const query = useQuery({ queryKey: ['foreign', symbol, exchange, from, to], staleTime: 1_800_000,
+    // The net total must cover the whole chosen range, so read every page (at most 365 days) before summing.
+    queryFn: async ({ signal }) => {
+      const found = new Map<string, Foreign>();
+      for (let page = 0; ; page++) {
+        const result = await apiPage<Foreign>('foreignTrades', [symbol], { exchange, from, to, page, size: 100 }, signal);
+        result.items.forEach(item => found.set(item.id, item));
+        if (!result.hasNext || !result.items.length) return [...found.values()].sort((a, b) => a.tradingDate.localeCompare(b.tradingDate));
+      }
+    } });
+  const rows = query.data || [];
   const nets = rows.map(r => (r.buyVolume === null || r.sellVolume === null) ? null : Number(r.buyVolume) - Number(r.sellVolume));
   const max = Math.max(1, ...nets.map(n => Math.abs(n ?? 0)));
-  const total = nets.reduce<number>((sum, n) => sum + (n ?? 0), 0);
-  return <section className="panel"><div className="panel-heading"><div><h2>Giao dịch khối ngoại</h2><span className="muted">Khối lượng mua/bán đã lưu (CP) · ròng trong khoảng: <b className={total >= 0 ? 'positive' : 'negative'}>{compactVolume(total)}</b></span></div><div className="segments">{[[30, '1T'], [90, '3T'], [180, '6T'], [365, '1N']].map(([v, l]) => <button key={v} className={days === v ? 'selected' : ''} onClick={() => { setDays(Number(v)); setPage(0); }}>{l}</button>)}</div></div>
+  const known = nets.filter((n): n is number => n !== null);
+  const total = known.length ? known.reduce((sum, n) => sum + n, 0) : null;
+  const missing = rows.length - known.length;
+  return <section className="panel"><div className="panel-heading"><div><h2>Giao dịch khối ngoại</h2><span className="muted">Khối lượng mua/bán đã lưu (CP) · ròng {known.length} phiên đủ hai chiều: <b className={direction(total)}>{compactVolume(total)}{total !== null && ' CP'}</b>{missing > 0 && ` · ${missing} phiên thiếu mua hoặc bán, không cộng`}</span></div><div className="segments">{[[30, '1T'], [90, '3T'], [180, '6T'], [365, '1N']].map(([v, l]) => <button key={v} className={days === v ? 'selected' : ''} onClick={() => setDays(Number(v))}>{l}</button>)}</div></div>
     <QueryState loading={query.isPending} error={query.error} empty={!rows.length} retry={query.refetch}>
-      <div className="net-bars" role="img" aria-label="Khối lượng ròng khối ngoại theo phiên">{nets.map((n, i) => <span key={rows[i].id} title={`${rows[i].tradingDate}: ${compactVolume(n)}`} className={(n ?? 0) >= 0 ? 'up' : 'down'} style={{ height: `${Math.abs(n ?? 0) / max * 50}%` }} />)}</div>
-      <details><summary>Bảng chi tiết {rows.length} phiên</summary><div className="table-scroll price-history"><table><thead><tr><th>Phiên</th><th className="number">Mua</th><th className="number">Bán</th><th className="number">Ròng</th><th>Nguồn</th></tr></thead><tbody>{[...rows].reverse().map((r, i) => { const n = nets[rows.length - 1 - i]; return <tr key={r.id}><td>{date(r.tradingDate)}</td><td className="number">{decimal(r.buyVolume === null ? null : String(Math.round(Number(r.buyVolume))))}</td><td className="number">{decimal(r.sellVolume === null ? null : String(Math.round(Number(r.sellVolume))))}</td><td className={'number ' + ((n ?? 0) >= 0 ? 'positive' : 'negative')}>{compactVolume(n)}</td><td>{r.sourceCode}</td></tr>; })}</tbody></table></div></details>
+      <div className="net-bars" role="img" aria-label="Khối lượng ròng khối ngoại theo phiên">{nets.map((n, i) => <span key={rows[i].id} title={`${date(rows[i].tradingDate)}: ${n === null ? 'thiếu dữ liệu' : compactVolume(n) + ' CP'}`} className={(n ?? 0) >= 0 ? 'up' : 'down'} style={{ height: `${Math.abs(n ?? 0) / max * 50}%` }} />)}</div>
+      <details><summary>Bảng chi tiết {rows.length} phiên</summary><div className="table-scroll price-history"><table><thead><tr><th>Phiên</th><th className="number">Mua (CP)</th><th className="number">Bán (CP)</th><th className="number">Ròng (CP)</th><th>Nguồn</th></tr></thead><tbody>{[...rows].reverse().map((r, i) => { const n = nets[rows.length - 1 - i]; return <tr key={r.id}><td>{date(r.tradingDate)}</td><td className="number">{decimal(r.buyVolume === null ? null : String(Math.round(Number(r.buyVolume))))}</td><td className="number">{decimal(r.sellVolume === null ? null : String(Math.round(Number(r.sellVolume))))}</td><td className={'number ' + direction(n)}>{n === null ? '—' : decimal(String(Math.round(n)))}</td><td>{r.sourceCode}</td></tr>; })}</tbody></table></div></details>
     </QueryState>
-    {query.data && (page > 0 || query.data.hasNext) && <Pagination page={page} total={query.data.total} hasNext={query.data.hasNext} onChange={setPage} />}
-    <Note>Dữ liệu canonical đã lưu; thiếu khối lượng giữ trống, không thay bằng 0. Khối ngoại trong phiên hiện tại xem ở Sổ lệnh (nguồn trực tiếp).</Note>
+    <Note>Dữ liệu canonical đã lưu; thiếu khối lượng giữ trống, không thay bằng 0. API chưa cung cấp giá trị mua/bán bằng VND. Khối ngoại trong phiên hiện tại xem ở Sổ lệnh (nguồn trực tiếp).</Note>
   </section>;
 }
 

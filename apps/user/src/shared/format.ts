@@ -83,8 +83,15 @@ export function compactDecimal(value: unknown): string {
   return compactVnd(Number(value));
 }
 
-export function tradingToday(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+/** Unit label for stored statement values. Unknown unit or scale is stated, never assumed to be VND or 1. */
+export function unitLabel(unit: unknown, unitScale: unknown): string {
+  const name = typeof unit === 'string' && unit ? unit : 'chưa rõ đơn vị';
+  if (unitScale === null || unitScale === undefined || unitScale === '') return name + ' · chưa rõ hệ số';
+  return Number(unitScale) === 1 ? name : name + ' · hệ số ×' + trimmed(unitScale);
+}
+
+export function tradingToday(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
 /** Same as decimal() but drops trailing fractional zeros (display only, value stays a string). */

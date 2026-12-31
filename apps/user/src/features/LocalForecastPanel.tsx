@@ -3,7 +3,7 @@ import { Activity } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { apiPage } from '../shared/api';
 import { date } from '../shared/format';
-import { QueryState } from '../shared/ui';
+import { Note, QueryState } from '../shared/ui';
 
 type Metric = { task: string; period: string; direction?: 'UP' | 'NOT_UP'; score?: string;
   fraction?: string; p10?: string; p50?: string; p90?: string };
@@ -18,11 +18,14 @@ const labels: Record<string, string> = {
 const percent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 2 });
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 const timestamp = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' });
+// A missing score or fraction stays visibly missing: never NaN or 0.
+const shown = (raw: string | null | undefined, format: Intl.NumberFormat) =>
+  raw === null || raw === undefined || raw === '' || !Number.isFinite(Number(raw)) ? '—' : format.format(Number(raw));
 function value(metric: Metric) {
-  if (metric.direction) return (metric.direction === 'UP' ? 'Tăng' : 'Không tăng') + ' · Điểm ' + number.format(Number(metric.score));
+  if (metric.direction) return (metric.direction === 'UP' ? 'Tăng' : 'Không tăng') + ' · Điểm ' + shown(metric.score, number);
   if (metric.task === 'quantile_h1') return [metric.p10, metric.p50, metric.p90].map((v, i) =>
-    ['P10', 'P50', 'P90'][i] + ' ' + percent.format(Number(v))).join(' · ');
-  return percent.format(Number(metric.fraction));
+    ['P10', 'P50', 'P90'][i] + ' ' + shown(v, percent)).join(' · ');
+  return shown(metric.fraction, percent);
 }
 
 export function LocalForecastPanel({ symbol, exchange }: { symbol: string; exchange: string }) {
@@ -63,7 +66,7 @@ export function LocalForecastPanel({ symbol, exchange }: { symbol: string; excha
           {row.metrics.filter(m => m.task === 'return_h1').map(m =>
             <span key={m.task}>Lợi suất {m.period} · <strong>{value(m)}</strong></span>)}
         </summary><div className="table-scroll"><table><thead><tr><th>Chỉ tiêu</th><th>Kỳ dự báo</th><th>Kết quả</th></tr></thead>
-          <tbody>{row.metrics.map(m => <tr key={m.task}><td>{labels[m.task]}</td>
+          <tbody>{row.metrics.map(m => <tr key={m.task}><td>{labels[m.task] || m.task}</td>
             <td>{m.period.replace(/^(\d{4})Q(\d)$/, 'Q$2/$1')}</td><td>{value(m)}</td></tr>)}</tbody></table></div>
         </details></li>)}</ul> : <p className="local-ai-status">Chưa có dự báo Local AI cho {symbol}.</p>}
     </QueryState>
@@ -71,5 +74,6 @@ export function LocalForecastPanel({ symbol, exchange }: { symbol: string; excha
     {query.isFetchingNextPage && <p className="local-ai-status" role="status">Đang tải thêm dự báo…</p>}
     {isFetchNextPageError && <p className="local-ai-status" role="alert">Chưa tải được các dự báo cũ hơn.{' '}
       <button type="button" onClick={() => void fetchNextPage({ cancelRefetch: false })}>Thử lại</button></p>}
+    <Note>Kết quả nghiên cứu, chưa được phê duyệt để giao dịch và không cam kết lợi nhuận. Điểm là mức tin của mô hình, không phải xác suất đã kiểm chứng.</Note>
   </section>;
 }

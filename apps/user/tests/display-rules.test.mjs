@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MAX_SYMBOLS, parseSymbols, rankable } from '../src/shared/compare.ts';
+import { tradingToday, unitLabel } from '../src/shared/format.ts';
+import { listingQuote, parseVpsIndex, parseVpsQuote } from '../src/shared/live-parse.ts';
+import { macroDelta } from '../src/shared/macro-format.ts';
+import { mergeSuggestions } from '../src/shared/search.ts';
+
+test('comparison input reports invalid, repeated and excess symbols instead of dropping them', () => {
+  assert.deepEqual(parseSymbols('fpt, FPT; a-1 vnm'), { symbols: ['FPT', 'VNM'], invalid: ['A-1'], duplicate: ['FPT'], excess: [] });
+  const many = Array.from({ length: MAX_SYMBOLS + 1 }, (_, i) => 'S' + i);
+  assert.deepEqual(parseSymbols(many.join(',')).excess, ['S' + MAX_SYMBOLS]);
+});
+
+test('metrics are ranked only when date, unit, method and source are the same', () => {
+  const base = { value: '1', unit: 'x', asOfDate: '2026-09-30', derived: false, sourceCode: 'A', metricState: 'AVAILABLE' };
+  assert.deepEqual(rankable([base, { ...base, value: '2' }]), { values: [1, 2], mixed: [] });
+  assert.deepEqual(rankable([base, { ...base, asOfDate: '2026-06-30' }]), { values: [], mixed: ['ngày'] });
+  assert.deepEqual(rankable([base, { ...base, unit: '%' }]).mixed, ['đơn vị']);
+  assert.deepEqual(rankable([base, { ...base, sourceCode: 'B' }]).mixed, ['phương pháp/nguồn']);
+  assert.deepEqual(rankable([base, { ...base, derived: true, calculationVersion: 'v1' }]).mixed, ['phương pháp/nguồn']);
+  assert.deepEqual(rankable([base, undefined, { ...base, value: null, metricState: 'MISSING' }]).values, [1]);
+});
+
+test('unit and scale are stated, unknown is never guessed', () => {
+  assert.equal(unitLabel('VND', '1'), 'VND');
+  assert.equal(unitLabel('VND', '1000'), 'VND · hệ số ×1.000');
+  assert.equal(unitLabel(null, null), 'chưa rõ đơn vị · chưa rõ hệ số');
+});
+
+test('a feed zero is a missing price, and a quote stays on its own exchange', () => {
+  const quote = parseVpsQuote({ sym: 'ABC', marketId: 'STO', r: 0, c: 0, f: 0, lastPrice: 41.2, openPrice: 0, highPrice: 0, lowPrice: 0, avePrice: 0, lot: 0 });
+  assert.deepEqual([quote.reference, quote.ceiling, quote.floor, quote.open, quote.high, quote.low, quote.average], Array(7).fill(null));
+  assert.equal(listingQuote({ ABC: quote }, { symbol: 'ABC', exchange: 'HOSE' }), quote);
+  assert.equal(listingQuote({ ABC: quote }, { symbol: 'ABC', exchange: 'HNX' }), undefined);
+  assert.equal(parseVpsIndex({ mc: '10', cIndex: 1300, oIndex: 0, ot: '' }).reference, null);
+});
+
+test('macro change keeps its unit and gives no direction to an unchanged value', () => {
+  assert.equal(macroDelta(0, '%'), '0,0%');
+  assert.match(macroDelta(-0.5, '%'), /^▼ -0,5%$/);
+  assert.match(macroDelta(120, 'VND_PER_USD'), /^▲ \+120 VND_PER_USD$/);
+});
+
+test('search keeps the same ticker on two exchanges; the business day follows Vietnam', () => {
+  const found = mergeSuggestions('ABC', [{ symbol: 'ABC', exchange: 'HOSE' }], { HNX: ['ABC'], HOSE: ['ABC'] });
+  assert.deepEqual(found.map(row => row.exchange), ['HOSE', 'HNX']);
+  assert.equal(tradingToday(new Date('2026-11-30T17:00:00Z')), '2026-12-01');
+});

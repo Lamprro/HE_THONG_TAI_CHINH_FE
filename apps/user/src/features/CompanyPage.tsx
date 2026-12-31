@@ -155,7 +155,7 @@ export function CompanyDetailPage({ id }: { id: string }) {
                           </td>
                           <td>{sec.exchange}</td>
                           <td>{text(sec.securityType)}</td>
-                          <td>{sec.currency || 'VND'}</td>
+                          <td>{sec.currency || '—'}</td>
                           <td>
                             <a className="button" href={securityLink(sec.symbol, sec.exchange)} style={{ padding: '0.2rem 0.6rem', fontSize: '0.85rem' }}>
                               Xem chi tiết ↗

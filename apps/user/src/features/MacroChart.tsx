@@ -4,6 +4,7 @@ import {
   formatMacroPeriod,
   formatMacroValue,
   computeMacroStats,
+  macroDelta,
   type MacroStats,
 } from '../shared/macro-format';
 
@@ -198,7 +199,7 @@ export function MacroInteractiveChart({
         <div className="item">
           <span className="label">Biến động:</span>
           <span className={'value ' + (activeDelta === null ? '' : activeDelta > 0 ? 'positive' : activeDelta < 0 ? 'negative' : '')}>
-            {activeDelta === null ? '—' : (activeDelta > 0 ? '▲ +' : '▼ ') + formatMacroValue(Math.abs(activeDelta), series.unit)}
+            {activeDelta === null ? '—' : macroDelta(activeDelta, series.unit)}
           </span>
         </div>
         <div className="item">
@@ -216,8 +217,8 @@ export function MacroInteractiveChart({
           <span>Mới nhất ({formatMacroPeriod(stats.latest?.date, series.frequency)})</span>
           <strong>{formatMacroValue(stats.latest?.value, series.unit)}</strong>
           {stats.delta !== null && (
-            <small className={stats.delta >= 0 ? 'positive' : 'negative'}>
-              {stats.delta >= 0 ? '▲ +' : '▼ '}{formatMacroValue(Math.abs(stats.delta), series.unit)}
+            <small className={stats.delta > 0 ? 'positive' : stats.delta < 0 ? 'negative' : ''}>
+              {macroDelta(stats.delta, series.unit)}
             </small>
           )}
         </div>

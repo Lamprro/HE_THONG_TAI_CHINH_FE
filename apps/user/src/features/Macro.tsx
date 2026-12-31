@@ -2,7 +2,9 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiPage } from '../shared/api';
 import { Sparkline } from '../shared/charts';
-import { date, tradingToday, trimmed } from '../shared/format';
+import { date, text, tradingToday, trimmed } from '../shared/format';
+import { liveEnabled } from '../shared/live';
+import { macroDelta } from '../shared/macro-format';
 import { fetchDailyUsdVnd } from '../shared/macro-live';
 import { Note, QueryState } from '../shared/ui';
 import { MacroInteractiveChart } from './MacroChart';
@@ -29,7 +31,15 @@ function useObservations(id: string, years: number, enabled: boolean) {
   return useQuery({
     queryKey: ['macro-obs', id, years, to], enabled,
     staleTime: 3_600_000,
-    queryFn: ({ signal }) => apiPage<Observation>('macroObservations', [id], { from, to, size: 500 }, signal)
+    // Rows are oldest first: stopping at one page would silently drop the newest periods.
+    queryFn: async ({ signal }) => {
+      const items: Observation[] = [];
+      for (let page = 0; ; page++) {
+        const result = await apiPage<Observation>('macroObservations', [id], { from, to, page, size: 500 }, signal);
+        items.push(...result.items);
+        if (!result.hasNext || !result.items.length) return items;
+      }
+    }
   });
 }
 
@@ -41,7 +51,7 @@ function short(value: string | null, unit: string): string {
 }
 
 function MacroCard({ series, selected, onSelect }: { series: Series; selected: boolean; onSelect: () => void }) {
-  const values = series.trend ?? [];
+  const values = (series.trend ?? []).filter(o => o.value !== null);
   const last = values.at(-1); const prev = values.at(-2);
   const delta = last && prev ? Number(last.value) - Number(prev.value) : null;
   const displayName = viNames[series.code] || series.name;
@@ -55,7 +65,7 @@ function MacroCard({ series, selected, onSelect }: { series: Series; selected: b
     <strong>{short(last?.value ?? null, series.unit)}</strong>
     {!last ? <small className="muted">Chưa có số liệu</small> : (
       <small className={delta === null ? '' : delta > 0 ? 'positive' : delta < 0 ? 'negative' : ''}>
-        {delta === null ? '—' : (delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : '') + short(String(Math.abs(delta)), series.unit)} · {date(last?.date)}
+        {delta === null ? '—' : macroDelta(delta, series.unit)} · {date(last?.date)}
       </small>
     )}
     <Sparkline values={values.map(o => Number(o.value))} width={200} height={34} label={series.name} />
@@ -112,9 +122,7 @@ function MacroDetail({ series }: { series: Series }) {
   });
 
   const activeQuery = useDaily ? dailyObs : obs;
-  const rawItems = activeQuery.data && 'items' in activeQuery.data
-    ? activeQuery.data.items
-    : (dailyObs.data || []);
+  const rawItems = activeQuery.data || [];
   const values = rawItems.filter(o => o.value !== null && Number.isFinite(Number(o.value)));
   const chartSeries = useDaily ? { ...series, frequency: 'DAILY' } : series;
   const storedModeLabel = 'Theo ' + (frequencyNames[series.frequency] || series.frequency).toLowerCase();
@@ -128,7 +136,7 @@ function MacroDetail({ series }: { series: Series }) {
         </span>
       </div>
       <div className="macro-filter-controls">
-        {isUsdVndSeries && (
+        {isUsdVndSeries && liveEnabled && (
           <div className="segments" role="group" aria-label="Chế độ xem dữ liệu">
             <button
               type="button"
@@ -173,7 +181,7 @@ function MacroDetail({ series }: { series: Series }) {
     <QueryState loading={activeQuery.isPending} error={activeQuery.error} empty={!values.length} retry={activeQuery.refetch}>
       <MacroInteractiveChart key={`${series.id}-${useDaily ? dailyKey : years}`} observations={values} series={chartSeries} />
       <details>
-        <summary>Bảng {values.length} quan sát chi tiết</summary>
+        <summary>Bảng {rawItems.length} quan sát chi tiết</summary>
         <div className="table-scroll price-history">
           <table>
             <thead>
@@ -186,10 +194,10 @@ function MacroDetail({ series }: { series: Series }) {
               </tr>
             </thead>
             <tbody>
-              {[...values].reverse().map(o => (
+              {[...rawItems].reverse().map(o => (
                 <tr key={o.id}>
                   <td>{date(o.date)}</td>
-                  <td className="number">{trimmed(o.value)}</td>
+                  <td className="number">{o.value === null ? text(o.valueText) : trimmed(o.value)}</td>
                   <td>{o.unit}</td>
                   <td>{o.sourceCode}</td>
                   <td>{date(o.storedAt)}</td>
@@ -203,7 +211,7 @@ function MacroDetail({ series }: { series: Series }) {
     <Note>
       {useDaily
         ? `Chế độ Theo ngày (${dailyConfig.label} gần nhất): trình duyệt lấy trực tiếp từ nguồn tỷ giá công khai (jsDelivr Currency API & ExchangeRate-API).`
-        : `Ngày là ngày kỳ kinh tế, không phải ngày phát hành số liệu. ${obs.data?.hasNext ? 'Có thêm quan sát cũ hơn ngoài 500 bản ghi đầu.' : ''}`}
+        : `Ngày là ngày kỳ kinh tế, không phải ngày phát hành số liệu. ${rawItems.length > values.length ? `${rawItems.length - values.length} kỳ thiếu số liệu, để trống và không nội suy.` : ''}`}
     </Note>
   </section>;
 }

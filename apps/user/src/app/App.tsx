@@ -1,8 +1,9 @@
 import { Component, Suspense, lazy, type ReactNode } from 'react';
 import { ArrowUpRight, Bot, Landmark, ChartNoAxesCombined, Database, Filter, GitCompareArrows, LayoutDashboard, ListFilter, Newspaper, Star } from 'lucide-react';
-import { MarketPage, SecuritiesPage, WatchlistPage } from '../features/Market';
-import { fixed, signed } from '../shared/format';
+import { listingKey, MarketPage, SecuritiesPage, useStoredPrices, WatchlistPage } from '../features/Market';
+import { date, fixed, signed, trimmed } from '../shared/format';
 import { liveEnabled, liveSources, useLiveQuotes } from '../shared/live';
+import { listingQuote } from '../shared/live-parse';
 import { SearchBox } from '../shared/SearchBox';
 import { useUserAuth } from '../shared/auth';
 import { securityLink, useRoute, useWatchlist } from '../shared/ui';
@@ -55,7 +56,7 @@ function route(path: string, params: URLSearchParams): ReactNode {
   if (path === '/screener') return <ScreenerPage />;
   if (path === '/macro') return <MacroPage />;
   if (path === '/ai') return <AiCenterPage />;
-  if (path === '/compare') return <ComparePage initial={params.get('symbols') || ''} />;
+  if (path === '/compare') return <ComparePage key={params.get('symbols')} initial={params.get('symbols') || ''} />;
   if (path === '/news') return <><div className="page-heading"><div><p className="eyebrow">THÔNG TIN & DOANH NGHIỆP</p><h1>Nhịp thị trường</h1><p>Đọc tin và theo dõi các cập nhật từ nguồn.</p></div></div><NewsPage /></>;
   if (path.startsWith('/news/')) return <ArticlePage key={path} id={decode(path.slice(6))} />;
   if (path === '/companies') return <CompaniesListPage />;
@@ -66,11 +67,13 @@ function route(path: string, params: URLSearchParams): ReactNode {
 function RightRail() {
   const { saved, ready, error, retry } = useWatchlist();
   const quotes = useLiveQuotes(saved.slice(0, 20).map(row => row.symbol));
+  const liveShown = liveEnabled && !quotes.isError;
+  const storedPrices = useStoredPrices(saved.length > 0 && !liveShown);
   return <aside className="right-rail">
     <div className="rail-heading"><Star size={17} /><h2>Theo dõi của bạn</h2><span>{saved.length}</span></div>
-    {!ready ? <div className="rail-empty"><p>Danh sách chưa được xác nhận.</p>{error && <button onClick={() => void retry()}>Thử lại</button>}</div> : saved.length ? <ul>{saved.slice(0, 20).map(row => { const q = quotes.data?.[row.symbol]; const tone = q?.change == null ? '' : q.change > 0 ? 'positive' : q.change < 0 ? 'negative' : 'reference'; return <li key={row.exchange + row.symbol}><a href={securityLink(row.symbol, row.exchange)}><strong>{row.symbol}</strong><small>{row.exchange}</small></a><span className={'rail-price ' + tone}>{fixed(q?.price)}<small>{signed(q?.changePercent, 2, '%')}</small></span></li>; })}</ul>
+    {!ready ? <div className="rail-empty"><p>Danh sách chưa được xác nhận.</p>{error && <button onClick={() => void retry()}>Thử lại</button>}</div> : saved.length ? <ul>{saved.slice(0, 20).map(row => { const q = listingQuote(quotes.data, row); const stored = storedPrices.get(listingKey(row)); const tone = q?.change == null ? '' : q.change > 0 ? 'positive' : q.change < 0 ? 'negative' : 'reference'; return <li key={row.exchange + row.symbol}><a href={securityLink(row.symbol, row.exchange)}><strong>{row.symbol}</strong><small>{row.exchange}</small></a>{q?.price == null && stored?.close != null ? <span className="rail-price">{trimmed(stored.close)}<small>{stored.currency || 'chưa rõ tiền tệ'} · {date(stored.tradingDate)}</small></span> : <span className={'rail-price ' + tone}>{fixed(q?.price)}<small>{signed(q?.changePercent, 2, '%')}</small></span>}</li>; })}</ul>
       : <div className="rail-empty"><Star size={28} /><p>Thêm mã bạn quan tâm</p><span>Bấm ngôi sao cạnh mã cổ phiếu để lưu vào danh sách.</span><a href="#/securities">Khám phá cổ phiếu <ArrowUpRight size={14} /></a></div>}
-    <div className="rail-note"><span className={'status-dot ' + (liveEnabled ? 'live' : '')} /><strong>{liveEnabled ? 'Giá trực tiếp' : 'Dữ liệu đã lưu'}</strong><p>{liveEnabled ? `Giá khớp từ ${liveSources.board}, nến từ ${liveSources.chart}. Lịch sử, BCTC và tin tức đọc từ hệ thống có nguồn.` : 'Nguồn trực tiếp đang tắt. Giá hiển thị là dữ liệu đã lưu kèm nguồn và phiên.'}</p></div>
+    <div className="rail-note"><span className={'status-dot ' + (liveShown ? 'live' : '')} /><strong>{liveShown ? 'Giá trực tiếp' : 'Dữ liệu đã lưu'}</strong><p>{liveShown ? `Giá khớp từ ${liveSources.board}, nến từ ${liveSources.chart}. Lịch sử, BCTC và tin tức đọc từ hệ thống có nguồn.` : (liveEnabled ? 'Nguồn trực tiếp đang lỗi.' : 'Nguồn trực tiếp đang tắt.') + ' Giá hiển thị là dữ liệu đã lưu kèm nguồn và phiên.'}</p></div>
     <div className="rail-foot">Phân tích bắt đầu<br />từ dữ liệu rõ ràng.</div>
   </aside>;
 }
