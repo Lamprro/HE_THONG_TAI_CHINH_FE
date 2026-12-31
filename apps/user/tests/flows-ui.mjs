@@ -16,7 +16,7 @@ let label = '';
 async function check(title, run) {
   const name = title + label;
   try { await run(); console.log('  ok ' + name); }
-  catch (error) { failures.push(name); console.log('  FAIL ' + name + ': ' + String(error.message).split('\n').slice(0, 6).join(' | ')); }
+  catch (error) { failures.push(name + ' | ' + String(error.message).slice(0, 400)); console.log('  FAIL ' + name + ': ' + String(error.message).split('\n').slice(0, 6).join(' | ')); }
 }
 async function serve(root) {
   const server = createServer(async (req, res) => {
