@@ -241,7 +241,7 @@ try {
       await go('/security/ABC');
       await page.getByRole('heading', { name: 'Chọn sàn niêm yết' }).waitFor();
       await page.getByRole('link', { name: /ABC · HNX/ }).click();
-      await page.getByText('ABC Hà Nội').first().waitFor();
+      await page.locator('.security-title h1').filter({ hasText: 'ABC' }).waitFor();
       await page.getByText('15.000 VND').waitFor();
       assert.match(await text('.security-title'), /Ngành: chưa có dữ liệu/);
       assert.match(await text('.security-title h1'), /ABC\s+HNX/);
@@ -519,7 +519,7 @@ try {
       assert.match(await abc.locator('a.ticker').getAttribute('href'), /exchange=HNX/);
       assert.deepEqual((await main.locator('table.board tbody a.ticker').allInnerTexts()).sort(), ['ABC', 'FPT'], 'exactly the returned members');
       await abc.locator('a.ticker').click();
-      await page.getByText('ABC Hà Nội').first().waitFor();
+      await page.locator('.security-title h1').filter({ hasText: 'ABC' }).waitFor();
       assert.match(await text('.security-title h1'), /ABC\s+HNX/);
     });
 
