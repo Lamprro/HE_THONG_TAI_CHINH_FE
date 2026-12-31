@@ -146,7 +146,7 @@ function OrderBook({ quote }: { quote?: LiveQuote }) {
   return <section className="panel order-book"><div className="panel-heading"><div><h2>Sổ lệnh</h2><span className="muted">3 bước giá tốt nhất · {liveSources.board}</span></div></div>
     {quote ? <>
       <div className="book">{levels.map((l, i) => <div key={i} className={'book-row ' + l.side}><span className={priceTone(l.price, quote)}>{fixed(l.price)}</span><span className="bar" style={{ width: `${(l.volume || 0) / maxVol * 100}%` }} /><span>{compactVolume(l.volume)}</span></div>)}</div>
-      <dl className="stats">{[['Mở cửa', fixed(quote.open)], ['Cao / Thấp', fixed(quote.high) + ' / ' + fixed(quote.low)], ['Trung bình', fixed(quote.average)], ['Tổng KL', int(quote.volume)], ['NN mua', compactVolume(quote.foreignBuy)], ['NN bán', compactVolume(quote.foreignSell)], ['Room NN', compactVolume(quote.foreignRoom)]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      <dl className="stats">{[['Mở cửa', fixed(quote.open)], ['Cao / Thấp', fixed(quote.high) + ' / ' + fixed(quote.low)], ['Trung bình', fixed(quote.average)], ['Tổng KL', int(quote.volume)], ['KL NN mua', compactVolume(quote.foreignBuy)], ['KL NN bán', compactVolume(quote.foreignSell)], ['Room NN', compactVolume(quote.foreignRoom)]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {quote.notices.length > 0 && <div className="notices">{quote.notices.map(n => <p key={n}>{n}</p>)}</div>}
     </> : <div className="state"><strong>Chưa có dữ liệu sổ lệnh</strong><span>{liveEnabled ? 'Đang chờ nguồn trực tiếp.' : 'Nguồn trực tiếp đang tắt.'}</span></div>}
   </section>;

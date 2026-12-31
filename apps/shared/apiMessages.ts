@@ -215,8 +215,13 @@ const categories: Record<string, string> = {
   VALIDATION: 'Dữ liệu gửi lên chưa hợp lệ. Hãy kiểm tra các trường đã nhập.',
 };
 
+// The backend appends the trainer's redacted reason to these summaries; the reason itself stays as received.
+const reasoned = ['Invalid Local AI request', 'The task state has changed'];
+
 function translate(text: string): string | undefined {
   if (Object.hasOwn(messages, text)) return messages[text];
+  const summary = reasoned.find(item => text.startsWith(item + ': '));
+  if (summary) return messages[summary] + ': ' + text.slice(summary.length + 2);
   if (text.startsWith('Skipped ') && text.includes(' records in ')) {
     return text.replace(/^Skipped /, 'Bỏ qua ').replace(' records in ', ' bản ghi trong ')
       .replace('target table', 'bảng đích').replace(' unchanged', ' bản ghi không thay đổi')

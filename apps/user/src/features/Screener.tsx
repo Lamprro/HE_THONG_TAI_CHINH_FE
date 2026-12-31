@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Filter, RotateCcw } from 'lucide-react';
 import { apiData, apiPage, type Security } from '../shared/api';
-import { date, text, trimmed } from '../shared/format';
+import { noValue } from '../shared/compare';
+import { periodLabel, text, trimmed } from '../shared/format';
 import { liveEnabled, useLiveQuotes } from '../shared/live';
 import { listingQuote } from '../shared/live-parse';
 import { Follow, Note, Pagination, QueryState, securityLink } from '../shared/ui';
@@ -10,7 +11,15 @@ import { listingKey, PriceCells, useStoredPrices } from './Market';
 
 export type Filters = { exchanges: { exchange: string; count: string }[]; industries: { name: string; count: string }[]; metricOrigins: string[] };
 export type MetricDef = { code: string; name: string; unit: string; category?: string; description?: string | null };
-type ScreenRow = Security & { metricCode: string | null; metricName: string | null; unit: string | null; value: string | null; valueText: string | null; derived: boolean | null; asOfDate: string | null; sourceCode: string | null; metricState: string | null; candidateCount: string | null };
+type ScreenRow = Security & { metricCode: string | null; metricName: string | null; unit: string | null; value: string | null; valueText: string | null; derived: boolean | null; asOfDate: string | null; sourceCode: string | null; metricState: string | null; candidateCount: string | null; reason?: string | null; periodType?: string | null; periodEnd?: string | null };
+
+/** Metric cell and its date/source cell; a row without a number says why. */
+function MetricCells({ row }: { row: ScreenRow }) {
+  const metric = { ...row, unit: row.unit || '', derived: Boolean(row.derived), metricState: row.metricState || 'MISSING' };
+  const none = noValue(metric);
+  return <><td className="number">{none ? <><span className="muted">{none.label === 'NA' ? 'Chưa có số liệu' : none.label}</span>{none.reason !== 'Chưa có số liệu' && <small className="reason">{none.reason}</small>}</> : <>{trimmed(Number(row.value).toFixed(4))} <small>{row.unit}</small></>}</td>
+    <td>{row.asOfDate || row.periodType ? <>{periodLabel(row)}<small>{row.derived ? 'Java tính' : text(row.sourceCode)}</small></> : '—'}</td></>;
+}
 
 export function useFilters() {
   return useQuery({ queryKey: ['market-filters'], staleTime: 3_600_000, queryFn: ({ signal }) => apiData<Filters>('marketFilters', [], {}, signal) });
@@ -23,7 +32,7 @@ const presets = [
   { label: 'P/E thấp', metric: 'PRICE_TO_EARNINGS', sort: 'METRIC_ASC', min: '0', max: '' },
   { label: 'P/B dưới 1,5', metric: 'PRICE_TO_BOOK', sort: 'METRIC_ASC', min: '0', max: '1.5' },
   { label: 'Cổ tức cao', metric: 'DIVIDEND_YIELD', sort: 'METRIC_DESC', min: '', max: '' },
-  { label: 'ROE cao', metric: 'ROAE_TR_AVG5Q', sort: 'METRIC_DESC', min: '', max: '' },
+  { label: 'ROAE (TB 5 quý) cao', metric: 'ROAE_TR_AVG5Q', sort: 'METRIC_DESC', min: '', max: '' },
 ];
 const empty = { search: '', exchange: '', industry: '', metric: 'PRICE_TO_EARNINGS', origin: 'PROVIDER', min: '', max: '', sort: 'METRIC_ASC' };
 const decimalPattern = /^-?\d+(\.\d+)?$/;
@@ -63,10 +72,10 @@ export function ScreenerPage() {
     </section>
     <section className="panel"><div className="panel-heading"><div><h2>{query.data ? `${query.data.total} mã phù hợp` : 'Kết quả'}</h2><span className="muted">{def ? `${def.name} (${def.unit}) · giá trị mới nhất đến hôm nay` : 'Danh sách mã đang hoạt động'}</span></div></div>
       {(filters.isError || catalog.isError) && <p className="inline-alert" role="alert">Chưa tải được danh mục bộ lọc. <button type="button" onClick={() => { void filters.refetch(); void catalog.refetch(); }}>Thử lại danh mục</button></p>}
-      <QueryState disabledMessage={malformed ? 'Giá trị từ/đến cần là số thập phân (vd 1.5).' : reversed ? 'Giá trị “Từ” phải nhỏ hơn hoặc bằng “Đến”.' : undefined} loading={query.isPending} error={query.error} empty={!query.data?.items.length} retry={query.refetch}><div className="table-scroll"><table><thead><tr><th /><th>Mã</th><th>Doanh nghiệp</th><th>Sàn</th><th>Ngành</th><th className="number">{liveEnabled && !quotes.isError ? 'Giá (nghìn VND)' : 'Giá đã lưu'}</th><th className="number">+/- %</th>{applied.metric && <><th className="number">{def?.name || applied.metric}</th><th>Ngày / nguồn</th></>}</tr></thead>
-        <tbody>{query.data?.items.map(row => <tr key={row.id}><td><Follow listing={row} /></td><td><a className="ticker" href={securityLink(row.symbol, row.exchange)}>{row.symbol}</a></td><td className="wrap">{row.companyName}</td><td>{row.exchange}</td><td>{text(row.industryName)}</td><PriceCells quote={listingQuote(quotes.data, row)} stored={stored.get(listingKey(row))} />{applied.metric && <><td className="number">{row.metricState === 'AVAILABLE' ? (row.value === null ? text(row.valueText) : trimmed(Number(row.value).toFixed(4))) : <span className="muted" title={row.metricState || ''}>{row.metricState === 'AMBIGUOUS' ? 'Nhiều bản' : '—'}</span>} <small>{row.unit}</small></td><td>{date(row.asOfDate)}<small>{row.derived ? 'Java tính' : text(row.sourceCode)}</small></td></>}</tr>)}</tbody></table></div></QueryState>
+      <QueryState disabledMessage={malformed ? 'Giá trị từ/đến cần là số thập phân (vd 1.5).' : reversed ? 'Giá trị “Từ” phải nhỏ hơn hoặc bằng “Đến”.' : undefined} loading={query.isPending} error={query.error} empty={!query.data?.items.length} retry={query.refetch}><div className="table-scroll"><table><thead><tr><th /><th>Mã</th><th>Doanh nghiệp</th><th>Sàn</th><th>Ngành</th><th className="number">{liveEnabled && !quotes.isError ? 'Giá (nghìn VND)' : 'Giá đã lưu'}</th><th className="number">+/- %</th>{applied.metric && <><th className="number">{def?.name || applied.metric}</th><th>Kỳ hoặc ngày / nguồn</th></>}</tr></thead>
+        <tbody>{query.data?.items.map(row => <tr key={row.id}><td><Follow listing={row} /></td><td><a className="ticker" href={securityLink(row.symbol, row.exchange)}>{row.symbol}</a></td><td className="wrap">{row.companyName}</td><td>{row.exchange}</td><td>{text(row.industryName)}</td><PriceCells quote={listingQuote(quotes.data, row)} stored={stored.get(listingKey(row))} />{applied.metric && <MetricCells row={row} />}</tr>)}</tbody></table></div></QueryState>
       {query.data && <Pagination page={page} total={query.data.total} hasNext={query.data.hasNext} onChange={setPage} />}
-      <Note>Lọc trên chỉ số canonical VALID/WARNING mới nhất đã lưu. “Nhiều bản” = có nhiều giá trị cùng ngày, hệ thống không tự chọn. Không phải khuyến nghị đầu tư.</Note>
+      <Note>Lọc trên chỉ số canonical VALID/WARNING mới nhất đã lưu. Nếu có nhiều giá trị cùng ngày, hệ thống không tự chọn. Không phải khuyến nghị đầu tư.</Note>
     </section>
   </>;
 }

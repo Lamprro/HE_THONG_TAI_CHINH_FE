@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_SYMBOLS, parseSymbols, rankable } from '../src/shared/compare.ts';
-import { tradingToday, unitLabel } from '../src/shared/format.ts';
+import { MAX_SYMBOLS, noValue, parseSymbols, preferred, rankable, shortReason } from '../src/shared/compare.ts';
+import { periodLabel, tradingToday, unitLabel } from '../src/shared/format.ts';
 import { listingQuote, parseVpsIndex, parseVpsQuote } from '../src/shared/live-parse.ts';
 import { macroDelta } from '../src/shared/macro-format.ts';
 import { mergeSuggestions } from '../src/shared/search.ts';
@@ -12,10 +12,37 @@ test('comparison input reports invalid, repeated and excess symbols instead of d
   assert.deepEqual(parseSymbols(many.join(',')).excess, ['S' + MAX_SYMBOLS]);
 });
 
+test('comparison entries may name an exchange; one listing is never counted twice', () => {
+  assert.deepEqual(parseSymbols('abc:hose, ABC:HNX').symbols, ['ABC:HOSE', 'ABC:HNX']);
+  assert.deepEqual(parseSymbols('ABC:HNX', ['FPT', 'ABC']).symbols, ['FPT', 'ABC:HNX']);
+  assert.deepEqual(parseSymbols('ABC', ['ABC:HNX']), { symbols: ['ABC:HNX'], invalid: [], duplicate: ['ABC'], excess: [] });
+  assert.deepEqual(parseSymbols('ABC: :HNX A:B:C').invalid, ['ABC:', ':HNX', 'A:B:C']);
+});
+
+test('a metric without a number states why, and a stated reason beats a plain missing row', () => {
+  const missing = { value: null, unit: 'x', asOfDate: null, derived: false, sourceCode: null, metricState: 'MISSING', reason: 'Chưa có số liệu' };
+  const failed = { ...missing, derived: true, metricState: 'NOT_COMPUTABLE', reason: 'Không tính được: mẫu số bằng 0' };
+  const zero = { ...missing, value: '0', metricState: 'AVAILABLE', reason: null };
+  assert.deepEqual(noValue(failed), { label: 'Không tính được', reason: 'Mẫu số bằng 0' });
+  assert.deepEqual(noValue(missing), { label: 'NA', reason: 'Chưa có số liệu' });
+  assert.deepEqual(noValue(undefined), { label: 'NA', reason: 'Chưa có số liệu' });
+  assert.match(noValue({ ...missing, metricState: 'AMBIGUOUS', reason: null }).reason, /nhiều giá trị cùng ngày/);
+  assert.equal(noValue(zero), null);
+  assert.equal(preferred([missing, failed]), failed);
+  assert.equal(preferred([failed, zero]), zero);
+  assert.equal(shortReason(null), '');
+});
+
+test('the period is shown when known, otherwise the as-of date', () => {
+  assert.equal(periodLabel({ periodType: 'Q2', periodEnd: '2026-06-30', asOfDate: '2026-06-30' }), 'Q2 · 30/6/2026');
+  assert.equal(periodLabel({ periodType: null, periodEnd: null, asOfDate: '2026-12-14' }), '14/12/2026');
+});
+
 test('metrics are ranked only when date, unit, method and source are the same', () => {
   const base = { value: '1', unit: 'x', asOfDate: '2026-09-30', derived: false, sourceCode: 'A', metricState: 'AVAILABLE' };
   assert.deepEqual(rankable([base, { ...base, value: '2' }]), { values: [1, 2], mixed: [] });
   assert.deepEqual(rankable([base, { ...base, asOfDate: '2026-06-30' }]), { values: [], mixed: ['ngày'] });
+  assert.deepEqual(rankable([{ ...base, periodType: 'Q2', periodEnd: '2026-06-30' }, { ...base, periodType: 'FY', periodEnd: '2026-06-30' }]).mixed, ['kỳ']);
   assert.deepEqual(rankable([base, { ...base, unit: '%' }]).mixed, ['đơn vị']);
   assert.deepEqual(rankable([base, { ...base, sourceCode: 'B' }]).mixed, ['phương pháp/nguồn']);
   assert.deepEqual(rankable([base, { ...base, derived: true, calculationVersion: 'v1' }]).mixed, ['phương pháp/nguồn']);

@@ -1,7 +1,8 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
 import { apiData, apiPage, type Article, type Data, type Row, type Security, type Statement } from '../shared/api';
-import { compactDecimal, date, decimal, text, unitLabel } from '../shared/format';
+import { noValue, preferred, type ComparedValue } from '../shared/compare';
+import { compactDecimal, date, decimal, periodLabel, text, unitLabel } from '../shared/format';
 import { Note, QueryState } from '../shared/ui';
 import { basisName, scopeNames } from './SecurityFinance';
 
@@ -13,7 +14,7 @@ export type DataStatus = {
   news: { count: string; lastPublishedAt: string | null; lastCrawledAt: string | null };
   availability: string; limitations: string[]; pointInTimeCertified: boolean;
 };
-type Compare = { asOf: string; definitions: { code: string; name: string; unit: string }[]; securities: (Security & { metrics: (Row & { metricCode: string; value: string | null; unit: string; asOfDate: string | null; metricState: string })[] })[] };
+type Compare = { asOf: string; definitions: { code: string; name: string; unit: string }[]; securities: (Security & { metrics: (ComparedValue & { metricCode: string })[] })[] };
 type Matrix = { periods: { id: string; fiscalYear: number; periodType: string }[]; series: { code: string; name: string; unit: string | null; unitScale: string | null; scope: string; basis: string; values: Record<string, { value: string | null }> }[] };
 
 const limitationNames: Record<string, string> = {
@@ -23,7 +24,8 @@ const limitationNames: Record<string, string> = {
 const availabilityNames: Record<string, string> = { FULL: 'Đầy đủ', AVAILABLE: 'Đầy đủ',  PARTIAL: 'Một phần', AVAILABLE_WITH_UNVERIFIED_HISTORY: 'Đủ nhóm dữ liệu, lịch sử chưa kiểm chứng', UNAVAILABLE: 'Chưa có dữ liệu' };
 export const availabilityName = (value: string) => availabilityNames[value] || value;
 export const availabilityChip = (value: string) => ['FULL', 'AVAILABLE'].includes(value) ? 'ok' : ['PARTIAL', 'AVAILABLE_WITH_UNVERIFIED_HISTORY'].includes(value) ? 'warn' : 'bad';
-export const keyMetricCodes = ['PRICE_TO_EARNINGS', 'PRICE_TO_BOOK', 'EPS_TR', 'ROAE_TR_AVG5Q', 'ROAA_TR_AVG5Q', 'GROSS_MARGIN', 'NET_MARGIN', 'LIABILITIES_TO_EQUITY', 'DEBT_TO_EQUITY', 'DIVIDEND_YIELD', 'REVENUE_GROWTH_YOY', 'NET_INCOME_GROWTH_YOY', 'EPS', 'BVPS', 'ROE', 'ROA'];
+// Only codes that a provider or the Java calculator actually fills.
+export const keyMetricCodes = ['PRICE_TO_EARNINGS', 'PRICE_TO_BOOK', 'EPS_TR', 'ROAE_TR_AVG5Q', 'ROAA_TR_AVG5Q', 'GROSS_MARGIN', 'NET_MARGIN', 'LIABILITIES_TO_EQUITY', 'DIVIDEND_YIELD', 'REVENUE_GROWTH_YOY', 'NET_INCOME_GROWTH_YOY'];
 
 export function DataStatusCard({ status }: { status?: DataStatus }) {
   if (!status) return null;
@@ -68,14 +70,14 @@ export function KeyMetrics({ symbol, exchange }: { symbol: string; exchange: str
 
   const metrics = [...(query.data?.data?.securities?.[0]?.metrics || []), ...(derived.data?.data?.securities?.[0]?.metrics || [])];
   const defs = [...(query.data?.data?.definitions || []), ...(derived.data?.data?.definitions || [])];
-  const rows = keyMetricCodes.map(code => metrics.find(m => m.metricCode === code && m.metricState === 'AVAILABLE')).filter(Boolean) as Compare['securities'][0]['metrics'];
+  const rows = keyMetricCodes.map(code => preferred(metrics.filter(m => m.metricCode === code))).filter((m): m is Compare['securities'][0]['metrics'][0] => Boolean(m && !['MISSING', 'AMBIGUOUS'].includes(m.metricState)));
   const absent = keyMetricCodes.filter(code => !rows.some(m => m.metricCode === code));
   const nameOf = (code: string) => defs.find(d => d.code === code)?.name || code;
   const ambiguous = absent.filter(code => metrics.some(m => m.metricCode === code && m.metricState === 'AMBIGUOUS'));
   const missing = absent.filter(code => !ambiguous.includes(code));
   return <section className="panel"><div className="panel-heading"><div><h2>Chỉ số chính</h2><span className="muted">Giá trị mới nhất đã lưu, mỗi chỉ số ghi ngày và nguồn riêng</span></div></div>
-    <QueryState loading={query.isPending || derived.isPending} error={query.error || derived.error} empty={!metrics.length} retry={() => { void query.refetch(); void derived.refetch(); }}><div className="metric-tiles">{rows.map(m => <div key={m.metricCode + text(m.derived)} className="metric-tile"><span>{defs.find(d => d.code === m.metricCode)?.name || m.metricCode}</span><strong>{m.value === null ? text(m.valueText) : decimal(Number(m.value).toFixed(2))}<small>{m.unit}</small></strong><small>{date(m.asOfDate)} · {m.derived ? 'Java tính' : text(m.sourceCode)}</small></div>)}</div>
-      {missing.length > 0 && <Note>Hệ thống chưa lưu giá trị hợp lệ cho: {missing.map(nameOf).join(', ')}.</Note>}
+    <QueryState loading={query.isPending || derived.isPending} error={query.error || derived.error} empty={!metrics.length} retry={() => { void query.refetch(); void derived.refetch(); }}><div className="metric-tiles">{rows.map(m => { const none = noValue(m); return <div key={m.metricCode} className="metric-tile"><span>{defs.find(d => d.code === m.metricCode)?.name || m.metricCode}</span>{none ? <><strong className="muted">{none.label}</strong><small>{none.reason}</small></> : <strong>{decimal(Number(m.value).toFixed(2))}<small>{m.unit}</small></strong>}<small>{periodLabel(m)} · {m.derived ? 'Java tính' : text(m.sourceCode)}</small></div>; })}</div>
+      {missing.length > 0 && <Note>Chưa có số liệu: {missing.map(nameOf).join(', ')}.</Note>}
       {ambiguous.length > 0 && <Note>Có nhiều giá trị cùng ngày, hệ thống không tự chọn: {ambiguous.map(nameOf).join(', ')}.</Note>}</QueryState>
   </section>;
 }

@@ -267,6 +267,7 @@ td.wrap { white-space: normal; min-width: 200px; }
 .symbol-chips .chip { display: inline-flex; align-items: center; gap: 2px; padding-right: 2px; }
 .symbol-chips .icon-button { min-height: 20px; padding: 2px; color: inherit; }
 .compare td.best { box-shadow: inset 0 0 0 1px #2f8f6f; background: #142a24; }
+.reason { min-width: 120px; max-width: 220px; margin-left: auto; white-space: normal; }
 .compare .live-row td { background: #111b26; }
 /* Macro + AI center */
 .macro-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 20px; }

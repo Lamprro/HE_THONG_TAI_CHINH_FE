@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link2, X } from 'lucide-react';
 import { apiData, apiPage, type Row, type Statement } from '../shared/api';
 import { useDialog } from '../shared/dialog';
+import { shortReason } from '../shared/compare';
 import { compactDecimal, date, decimal, safeUrl, text, trimmed, unitLabel } from '../shared/format';
 import { Note, Pagination, QueryState } from '../shared/ui';
 
@@ -88,7 +89,7 @@ export function FinancialMatrixPanel({ symbol, exchange }: { symbol: string; exc
   </>;
 }
 
-type Metric = Row & { id: string; code: string; name: string; unit: string; value: string | null; valueText: string | null; asOfDate: string | null; derived: boolean; sourceCode: string | null; qualityStatus: string; periodType: string | null; periodEnd: string | null; calculationVersion: string | null };
+type Metric = Row & { id: string; code: string; name: string; unit: string; value: string | null; valueText: string | null; asOfDate: string | null; derived: boolean; sourceCode: string | null; qualityStatus: string; periodType: string | null; periodEnd: string | null; calculationVersion: string | null; reason: string | null };
 
 export function MetricsPanel({ symbol, exchange }: { symbol: string; exchange: string }) {
   const [origin, setOrigin] = useState('');
@@ -102,9 +103,9 @@ export function MetricsPanel({ symbol, exchange }: { symbol: string; exchange: s
     <select aria-label="Chỉ số" value={code} onChange={event => { setCode(event.target.value); setPage(0); }}><option value="">Tất cả chỉ số</option>{catalog.data?.items.map(m => <option key={m.code} value={m.code}>{m.name} ({m.unit})</option>)}</select>
     <select aria-label="Nguồn gốc" value={origin} onChange={event => { setOrigin(event.target.value); setPage(0); }}><option value="">Mọi nguồn</option><option value="PROVIDER">Nhà cung cấp</option><option value="DERIVED">Java tính</option></select>
   </div></div>
-    <QueryState loading={query.isPending} error={query.error} empty={!query.data?.items.length} retry={query.refetch}><div className="table-scroll"><table><thead><tr><th>Chỉ số</th><th className="number">Giá trị</th><th>Đơn vị</th><th>Ngày / Kỳ</th><th>Nguồn</th><th>Chất lượng</th><th /></tr></thead><tbody>{query.data?.items.map(row => <tr key={row.id}><td>{row.name}<small>{row.code}</small>{formulas.get(row.code) && <small>Công thức: {formulas.get(row.code)}</small>}</td><td className="number">{row.value == null ? <>{text(row.valueText)}{!row.valueText && <small>Không có giá trị; API chưa nêu lý do</small>}</> : decimal(row.value)}</td><td>{row.unit}</td><td>{date(row.asOfDate)}<small>{row.periodType ? `${row.periodType} · ${date(row.periodEnd)}` : '—'}</small></td><td>{row.derived ? 'Java tính' : text(row.sourceCode)}<small>{text(row.calculationVersion)}</small></td><td>{row.qualityStatus}</td><td><button onClick={() => setLineage(row.id)}>Nguồn</button></td></tr>)}</tbody></table></div></QueryState>
+    <QueryState loading={query.isPending} error={query.error} empty={!query.data?.items.length} retry={query.refetch}><div className="table-scroll"><table><thead><tr><th>Chỉ số</th><th className="number">Giá trị</th><th>Đơn vị</th><th>Ngày / Kỳ</th><th>Nguồn</th><th>Chất lượng</th><th /></tr></thead><tbody>{query.data?.items.map(row => <tr key={row.id}><td>{row.name}<small>{row.code}</small>{formulas.get(row.code) && <small>Công thức: {formulas.get(row.code)}</small>}</td><td className="number">{row.value == null ? <><span className="muted">{row.derived ? 'Không tính được' : 'Chưa có số liệu'}</span><small className="reason">{shortReason(row.reason || row.valueText) || 'Chưa rõ lý do'}</small></> : decimal(row.value)}</td><td>{row.unit}</td><td>{date(row.asOfDate)}<small>{row.periodType ? `${row.periodType} · ${date(row.periodEnd)}` : 'Nguồn không nêu kỳ'}</small></td><td>{row.derived ? 'Java tính' : text(row.sourceCode)}<small>{text(row.calculationVersion)}</small></td><td>{row.qualityStatus}</td><td><button onClick={() => setLineage(row.id)}>Nguồn</button></td></tr>)}</tbody></table></div></QueryState>
     {query.data && <Pagination page={page} total={query.data.total} hasNext={query.data.hasNext} onChange={setPage} />}
-    <Note>Ngày chỉ số không phải ngày công bố đã xác minh. GET không tính lại chỉ số.</Note>
+    <Note>Ngày chỉ số không phải ngày công bố đã xác minh. Bảng chỉ có các chỉ số đã lưu; chỉ số không xuất hiện là chưa có số liệu.</Note>
     {lineage && <LineageDialog kind="metric" symbol={symbol} exchange={exchange} id={lineage} onClose={() => setLineage('')} />}
   </section>;
 }

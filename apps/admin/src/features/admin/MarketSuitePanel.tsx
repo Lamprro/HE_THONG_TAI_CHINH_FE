@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { directionScore } from '../../../../shared/directionScore';
 import { API_BASE, getJson, postJson, putJson } from '../../shared/api/client';
 import { Badge, Drawer, Panel, QueryState } from '../../shared/components/Ui';
 import { dateTime } from '../../shared/utils/format';
@@ -106,7 +107,7 @@ function Evaluation({summary}:{summary:Report['summary']}) {
       <tr key={k}><td>{name}</td><td>{formatted(dev?.[k],pct)}</td><td>{formatted(retro?.[k],pct)}</td></tr>)}</tbody></table></div></>;
 }
 function predictionValue(r:Row) {
-  if(r.direction==='UP' || r.direction==='NOT_UP')return (r.direction==='UP'?'Tăng':'Không tăng')+' · Điểm '+formatted(r.score_up);
+  if(r.direction==='UP' || r.direction==='NOT_UP')return directionScore(r.direction,r.score_up as number|null|undefined);
   if(r.return_unit==='FRACTION')return ['p10','p50','p90'].map(q=>q.toUpperCase()+' '+formatted(r['return_'+q],true)).join(' · ');
   return formatted(r.prediction,true);
 }

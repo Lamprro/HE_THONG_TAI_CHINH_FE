@@ -29,6 +29,13 @@ export function date(value: unknown): string {
   return Number.isNaN(parsed.getTime()) ? '—' : new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }).format(parsed);
 }
 
+/** Reporting period when the source states one, otherwise the as-of date. */
+export function periodLabel(m: { periodType?: string | null; periodEnd?: string | null; asOfDate?: string | null }): string {
+  if (!m.periodType) return date(m.asOfDate);
+  const end = m.periodEnd ?? m.asOfDate;
+  return `${m.periodType} · ${date(end)}` + (m.asOfDate && m.asOfDate !== end ? ` · ngày ${date(m.asOfDate)}` : '');
+}
+
 export function safeUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return;
   try {
