@@ -11,8 +11,11 @@ if (!Object.hasOwn(suites, app)) throw new Error('Choose admin or user');
 const cwd = fileURLToPath(new URL(`../apps/${app}/`, import.meta.url));
 const output = mkdtempSync(join(tmpdir(), `fe-ui-${app}-`));
 const run = (args, env) => {
-  const result = spawnSync(process.execPath, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } });
+  const result = spawnSync(process.execPath, args, { cwd, stdio: ['inherit', 'inherit', 'pipe'], encoding: 'utf8', env: { ...process.env, ...env } });
   if (result.error) throw result.error;
+  process.stderr.write(result.stderr);
+  // Show the cause on the run page, not only inside the log.
+  if (result.status !== 0 && process.env.GITHUB_ACTIONS) console.log(`::error title=${args[0]}::${result.stderr.slice(0, 3000).replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A')}`);
   if (result.status !== 0) throw new Error(`${args.join(' ')} failed with exit code ${result.status}`);
 };
 const build = feed => {
