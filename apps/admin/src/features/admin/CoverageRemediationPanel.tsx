@@ -1,10 +1,10 @@
 import { PaginatedTable } from '../../shared/components/Pagination';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Database, Filter, PlayCircle, RefreshCw, Search } from 'lucide-react';
+import { CheckCircle2, Database, Filter, PlayCircle, RefreshCw, Search } from 'lucide-react';
 import { API_BASE, getJson } from '../../shared/api/client';
 import { Badge, Drawer, Panel, QueryState } from '../../shared/components/Ui';
-import { dateTime, safeText } from '../../shared/utils/format';
+import { safeText } from '../../shared/utils/format';
 import type { WorkflowSelection } from './WorkflowPage';
 import {
   buildPriceRemediation,

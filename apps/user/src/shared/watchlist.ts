@@ -1,5 +1,4 @@
 export type SavedListing = { symbol: string; exchange: string; companyName?: string };
-export const WATCH_KEY = 'financial-user.watchlist.v1';
 
 export function parseWatchlist(raw: string): SavedListing[] | null {
   try {

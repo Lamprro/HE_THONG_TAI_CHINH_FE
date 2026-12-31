@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bot, BookOpen, X, CheckCircle2, AlertTriangle, ShieldCheck, Quote, Sparkles, Building2, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { Bot, BookOpen, X, AlertTriangle, ShieldCheck, Quote, Sparkles, Building2, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { useDialog } from '../shared/dialog';
 import { date, text } from '../shared/format';
 import {

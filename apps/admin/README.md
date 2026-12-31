@@ -63,7 +63,7 @@ Structured data workflows run source → validation → selected-version canonic
 
 npm test uses Node 24 synchronous loader hooks and the installed TypeScript compiler; tests intercept fetch and make no network requests. They cover the write services, Java request serialization, validation and HTTP errors.
 
-For isolated browser checks, build first, then install the browser with `npx playwright install chromium`. Playwright is pinned in devDependencies. `npm run test:ui` runs three suites against dist and intercepts every API request; `PLAYWRIGHT_CHANNEL=chromium` selects bundled Chromium, otherwise installed Chrome is used. Fixtures never enter the production bundle or business database. Native source/API acceptance is recorded separately from these mocked suites.
+For isolated browser checks, install the browser with `npx playwright install chromium`. Playwright is pinned in devDependencies. `npm run test:ui` makes a fresh temporary build, runs every UI suite against it and intercepts every API request; `PLAYWRIGHT_CHANNEL=chromium` selects bundled Chromium, otherwise installed Chrome is used. Fixtures never enter the production bundle or business database. Native source/API acceptance is recorded separately from these mocked suites.
 
 ## Integration limits
 

@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE, getJson, requestJson } from '../../shared/api/client';
 import type { AdminRuntime, AdminScheduler } from '../../shared/api/admin-contract';
-import { Badge, Panel, QueryState } from '../../shared/components/Ui';
+import { Badge, Drawer, Panel, QueryState } from '../../shared/components/Ui';
 import { ApiResult } from './Records';
 import { dateTime } from '../../shared/utils/format';
 
@@ -14,6 +14,8 @@ const schedulerLabels: Record<string, string> = {
   llm: 'Phân tích tin bằng AI',
   'news-recovery': 'Khôi phục nội dung tin',
 };
+
+const paidSchedulers = ['llm', 'news-recovery'];
 
 const runtimeKey = ['admin-runtime'];
 
@@ -36,6 +38,8 @@ function RuntimeIntegration({ title, endpoint }: { title: string; endpoint: stri
 
 export function RuntimePage({ javaLoading, javaUp }: { javaLoading: boolean; javaUp: boolean }) {
   const [details, setDetails] = useState(false);
+  const [change, setChange] = useState<{ name: string; enabled: boolean } | null>(null);
+  const saving = useRef(false);
   const cache = useQueryClient();
   const runtime = useQuery({
     queryKey: runtimeKey, queryFn: () => getJson<AdminRuntime>(API_BASE, '/api/admin/console/runtime'),
@@ -49,8 +53,18 @@ export function RuntimePage({ javaLoading, javaUp }: { javaLoading: boolean; jav
         current && { ...current, schedulers: { ...current.schedulers, [name]: scheduler } },
       );
     },
-    onSettled: () => cache.invalidateQueries({ queryKey: runtimeKey }),
+    // Success or failure, show what the server really holds before closing the confirmation.
+    onSettled: async () => {
+      await cache.invalidateQueries({ queryKey: runtimeKey });
+      saving.current = false;
+      setChange(null);
+    },
   });
+  const confirmChange = () => {
+    if (!change || saving.current) return;
+    saving.current = true;
+    updateSchedule.mutate(change);
+  };
   const python = useQuery({
     queryKey: ['runtime-card', 'health'],
     queryFn: () => getJson<{ status?: string }>(API_BASE, '/api/external-financial-data/health'),
@@ -100,15 +114,24 @@ export function RuntimePage({ javaLoading, javaUp }: { javaLoading: boolean; jav
                 {scheduler.intervalMs !== undefined && <button
                   type="button" className="light-button"
                   aria-label={`${scheduler.enabled ? 'Tắt' : 'Bật'} ${label.toLowerCase()}`}
-                  disabled={updateSchedule.isPending}
-                  onClick={() => updateSchedule.mutate({ name, enabled: !scheduler.enabled })}
-                >{updateSchedule.isPending && updateSchedule.variables?.name === name ? 'Đang lưu…' : scheduler.enabled ? 'Tắt' : 'Bật'}</button>}
+                  onClick={() => { updateSchedule.reset(); setChange({ name, enabled: !scheduler.enabled }); }}
+                >{scheduler.enabled ? 'Tắt' : 'Bật'}</button>}
               </dd>
             </div>;
           })}</dl>
-          {updateSchedule.error && <p className="runtime-error" role="alert">{updateSchedule.error.message}</p>}
+          {updateSchedule.error && !change && <p className="runtime-error" role="alert">Chưa xác nhận được thay đổi lịch: {updateSchedule.error.message}</p>}
         </> : <p className="subtle">Chưa có cấu hình lịch nền.</p>}
       </>}</QueryState>
     </Panel>
+    {change && <Drawer title={`${change.enabled ? 'Bật' : 'Tắt'} lịch: ${schedulerLabels[change.name] ?? change.name}`} subtitle={change.name} onClose={() => { if (!saving.current) setChange(null); }}>
+      <div className="detail-section">
+        <p>{change.enabled ? 'Lịch sẽ tự chạy theo chu kỳ đã cấu hình cho đến khi bạn tắt.' : 'Lịch sẽ không tự chạy thêm lượt mới cho đến khi bạn bật lại.'} Các lịch khác giữ nguyên.</p>
+        {change.enabled && paidSchedulers.includes(change.name) && <p className="state-error" role="alert">Lịch này có thể gọi nhà cung cấp AI trả phí ở mỗi chu kỳ và phát sinh chi phí.</p>}
+        <div className="toolbar">
+          <button type="button" className="primary-button" disabled={updateSchedule.isPending} onClick={confirmChange}>{updateSchedule.isPending ? 'Đang lưu…' : change.enabled ? 'Xác nhận bật' : 'Xác nhận tắt'}</button>
+          <button type="button" className="light-button" disabled={updateSchedule.isPending} onClick={() => setChange(null)}>Hủy</button>
+        </div>
+      </div>
+    </Drawer>}
   </div>;
 }

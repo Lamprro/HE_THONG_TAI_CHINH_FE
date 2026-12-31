@@ -37,7 +37,7 @@ export function MacroInteractiveChart({
   const plotWidth = width - marginLeft - marginRight;
   const plotHeight = height - marginTop - marginBottom;
 
-  const { min, max, zeroY, ticks, getX, getY, barWidth } = useMemo(() => {
+  const { min, zeroY, ticks, getX, getY, barWidth } = useMemo(() => {
     if (!observations.length) {
       return { min: 0, max: 1, zeroY: null, ticks: [], getX: () => 0, getY: () => 0, barWidth: 10 };
     }

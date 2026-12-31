@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, Bot, Newspaper, Search } from 'lucide-react';
 import { apiData, apiPage, type Article, type Row } from '../shared/api';
-import { date, fixed, safeUrl, signed, text } from '../shared/format';
+import { date, fixed, safeUrl, signed } from '../shared/format';
 import { useLiveQuotes } from '../shared/live';
 import { listingQuote } from '../shared/live-parse';
 import { AiNewsAnalysisCard } from './AiNewsAnalysis';

@@ -1,7 +1,7 @@
 import { systemMessage } from '../../../../../shared/apiMessages';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { ArrowUpRight, ChevronRight, RefreshCw, RotateCcw, Wrench } from 'lucide-react';
+import { ArrowUpRight, RefreshCw, RotateCcw, Wrench } from 'lucide-react';
 import { API_BASE, getJson, requestJson } from '../../../shared/api/client';
 import { Pagination, usePagination } from '../../../shared/components/Pagination';
 import { Badge, Drawer, Panel, QueryState } from '../../../shared/components/Ui';

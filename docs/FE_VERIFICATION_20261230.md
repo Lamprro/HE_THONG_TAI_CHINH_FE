@@ -45,8 +45,8 @@ npm run build
 npm run test:ui:mock
 ```
 
-The fixture accepts FE_FIXTURE_DIST to run against a separate temporary
-build output. It intercepts all API requests, blocks external destinations
+`test:ui:mock` makes its own fresh temporary builds (live feed off and on).
+A single test file accepts FE_FIXTURE_DIST to run against another build. It intercepts all API requests, blocks external destinations
 and does not require any actual Java process, database or provider. It
 covers mobile market rendering, denied login, credential redirect rejection,
 stalled login timeout (shortened only inside fixture), guest merge HTTP503

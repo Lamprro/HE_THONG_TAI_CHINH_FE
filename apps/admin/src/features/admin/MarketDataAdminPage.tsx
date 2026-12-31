@@ -1,8 +1,8 @@
 import type { Security } from '../data-scope/contracts';
 import { Pagination, usePagination } from '../../shared/components/Pagination';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Database, ExternalLink, Layers, PlayCircle, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { Database, Layers, RefreshCw } from 'lucide-react';
 import { API_BASE, getJson, postJson } from '../../shared/api/client';
 import { Badge, Drawer, Panel, QueryState } from '../../shared/components/Ui';
 import { dateTime, safeText } from '../../shared/utils/format';

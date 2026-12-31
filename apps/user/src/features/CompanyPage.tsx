@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Building2, ExternalLink, Globe, MapPin, Search } from 'lucide-react';
-import { apiData, apiPage, type Row, type Security } from '../shared/api';
+import { apiData, apiPage, type Security } from '../shared/api';
 import { date, safeUrl, text } from '../shared/format';
 import { Pagination, QueryState, securityLink, useTitle } from '../shared/ui';
 
