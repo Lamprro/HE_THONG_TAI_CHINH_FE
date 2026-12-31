@@ -28,10 +28,10 @@ const tokenKey = 'financial-user.auth-token.v1';
 try {
   browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  // Shorten only the account client's 30-second timeout for a deterministic fixture.
+  // Shorten the account client's 30-second timeout only while the stalled login runs: a slow machine must not time out the other calls.
   await ctx.addInitScript(() => {
     const original = AbortSignal.timeout.bind(AbortSignal);
-    AbortSignal.timeout = ms => original(ms === 30000 ? 200 : ms);
+    AbortSignal.timeout = ms => original(ms === 30000 && window.stalledLogin ? 200 : ms);
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -91,9 +91,12 @@ try {
   await dlg.getByRole('alert').waitFor();
   assert.equal(redirected, false);
   loginStatus = 408;
+  await page.evaluate(() => { window.stalledLogin = true; });
   await dlg.locator('button[type=submit]').click();
   await dlg.getByRole('alert').filter({ hasText: /thời gian/ }).waitFor();
+  await page.evaluate(() => { window.stalledLogin = false; });
   loginStatus = 200;
+  const accountRead = page.waitForRequest(q => q.url().endsWith('/watchlist') && !!q.headers().authorization);
   await dlg.locator('button[type=submit]').click();
   await dlg.waitFor({ state: 'hidden' });
   await page.locator('.auth-username').waitFor();
@@ -101,6 +104,9 @@ try {
   await notice.locator('button').waitFor();
   assert.equal(mergeCalls, 1);
   assert.equal(await page.evaluate(k => localStorage.getItem(k), tokenKey), 'fixture.jwt.user');
+  // The read that follows the login must land before reads are counted across the reload.
+  await accountRead;
+  await page.waitForLoadState('networkidle');
   meStatus = 503;
   const readsBefore = accountWatchlistReads;
   await page.reload();
